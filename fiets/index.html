@@ -460,7 +460,7 @@ function fitMap(){
 window.addEventListener('resize', () => { const a = document.activeElement; if(a && a.tagName === 'INPUT') return; setTimeout(fitMap, 100); });   // niet bij openen toetsenbord
 $('q').addEventListener('blur', () => setTimeout(fitMap, 300));
 /* ---------- Demping snelheid ---------- */
-let smoothT = 0, altSm = null, altRef = null;
+let smoothT = 0, altSm = null, altRef = null, lastIdle = null;
 function smooth(v, t){
   if(v <= MOVING){ smoothT = t; return 0; }                   // stilstaan: meteen 0
   const dt = smoothT ? Math.min((t - smoothT) / 1000, 5) : 5;  // tijd sinds vorige meting
@@ -509,7 +509,11 @@ function onFix(p){
     if(lastT && curV > MOVING) S.moving += Math.min(t - lastT, 10000);
     if(v != null && c.accuracy <= 20 && v < 25) S.maxV = Math.max(S.maxV, v * 3.6);
     lastT = t; save();
-  } else if(v != null) curV = smooth(v, t);
+  } else {                                        // ook zonder Start: live snelheid tonen
+    if(v == null && lastIdle){ const d = dist(lastIdle, here), dt = (t - lastIdle[2]) / 1000; if(d >= Math.max(3, c.accuracy * 0.5) && dt > 0){ v = d / dt; lastIdle = [here[0], here[1], t]; } }
+    if(!lastIdle) lastIdle = [here[0], here[1], t];
+    if(v != null){ curV = smooth(v, t); if(v > MOVING){ lastMoveAt = t; if(c.speed != null) lastIdle = [here[0], here[1], t]; } }
+  }
   if(S.dest && S.dest.route && c.accuracy <= 25){        // afwijking van de route: 3 metingen > 50 m → herberekenen
     remaining();
     offCount = lastOff > Math.max(50, c.accuracy * 2) ? offCount + 1 : 0;
@@ -529,8 +533,8 @@ function startGps(){
 
 /* ---------- Weergave ---------- */
 function render(){
-  if(Date.now() - lastMoveAt > 5000 && S.status === 'run') curV = 0;
-  $('speed').innerHTML = nl(S.status === 'run' ? curV * 3.6 : 0) + '<small> km/u</small>';
+  if(Date.now() - lastMoveAt > 5000) curV = 0;
+  $('speed').innerHTML = nl(curV * 3.6) + '<small> km/u</small>';
   const a = avgKmh();
   $('avg').innerHTML = (a == null ? '–' : nl(a)) + '<small> km/u</small>';
   $('max').innerHTML = (S.maxV ? nl(S.maxV) : '–') + '<small> km/u</small>';
@@ -548,11 +552,11 @@ function render(){
 }
 function renderMini(){
   const t = destText();
-  $('miniV').textContent = nl(S.status === 'run' ? curV*3.6 : 0);
+  $('miniV').textContent = nl(curV*3.6);
   $('miniSub').textContent = `${nl(S.dist/1000,2)} km · ${hms(elapsed())}` + (t ? ` · nog ${t.km}` : '');
   $('miniMain').textContent = S.status === 'run' ? '⏸' : '▶';
 }
-setInterval(() => { $('time').textContent = hms(elapsed()); renderMini(); if(S.status === 'run' && Date.now() - lastMoveAt > 5000){ curV = 0; $('speed').innerHTML = '0,0<small> km/u</small>'; } }, 1000);
+setInterval(() => { $('time').textContent = hms(elapsed()); renderMini(); if(Date.now() - lastMoveAt > 5000){ curV = 0; $('speed').innerHTML = '0,0<small> km/u</small>'; } }, 1000);
 
 /* ---------- Melding → Galaxy Watch ---------- */
 async function notify(buzz, turnTxt){
