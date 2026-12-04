@@ -85,6 +85,21 @@
   .search{display:flex;gap:5px;margin-top:6px}
   .search input{flex:1;min-width:0;font:inherit;font-size:16px;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:11px;padding:10px}
   #results{list-style:none;margin:6px 0 0;padding:0}
+  #plan{display:none;margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+  body.planning #plan{display:block}
+  body.big.planning #plan{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:1600;margin:0;
+     background:rgba(22,38,29,.94);box-shadow:0 2px 12px rgba(0,0,0,.5)}
+  #planHint{font-size:14px;color:var(--dim)}
+  #planSeq{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:8px 0;min-height:34px;font-weight:700}
+  #planSeq .kp{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:0 4px;border-radius:16px;background:#fff;color:#111;border:3px solid #138a36;box-sizing:border-box;font-size:15px}
+  #planSeq .ar{color:var(--dim)}
+  #planSeq .tot{margin-left:auto;font-size:15px;color:var(--acc)}
+  .planBtns{display:flex;gap:5px}
+  .planBtns button{flex:1}
+  #planDone{background:var(--acc);color:#0b2410}
+  .tools button#planBtn.on{background:var(--acc);color:#0b2410}
+  body.planning .kn span{transform:scale(1.15);border-color:#e3001b}
+  .kpNext{display:inline-block;background:#fff;color:#111;border:2px solid #138a36;border-radius:12px;padding:0 6px;font-size:15px}
   #results{position:relative;z-index:5;background:var(--bg)}
   #results li{padding:10px 8px;border-bottom:1px solid var(--line);font-size:14px}
   #msg{min-height:18px;font-size:13px;color:var(--dim);margin-top:8px;text-align:center}
@@ -138,6 +153,7 @@
 </div>
 
 <div class="tools">
+  <button class="small" id="planBtn">🔢 Knooppunten</button>
   <button class="small" id="ovBtn">🗺️ Fietsroutes</button>
   <button class="small on" id="followBtn">◎ Volgen</button>
   <button class="small" id="headBtn">🧭 Rijrichting</button>
@@ -154,6 +170,11 @@
   <button class="small" type="submit">Zoek</button>
 </form>
 <ul id="results"></ul>
+<div id="plan">
+  <div id="planHint">Tik de knooppunten op de kaart aan in de volgorde waarin je wilt fietsen.</div>
+  <div id="planSeq"></div>
+  <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
+</div>
 <div id="mapWrap"><div id="map"></div>
   <div id="mini"><div id="miniTxt"><div class="mt"><b id="miniV">0,0</b><small> km/u</small><div id="miniSub">0,00 km</div></div>
     <div class="nav" id="miniNav"><div id="miniArrow"></div><div class="navDist" id="miniNavDist"></div></div></div>
@@ -203,7 +224,7 @@ const me = L.marker([0,0], {icon: L.divIcon({className:'me', html:'<i></i><b></b
 let destMarker = null, follow = true; const viaLayer = L.layerGroup().addTo(map);
 let followTimer = null;
 map.on('dragstart', () => { setFollow(false); resumeFollow(15000); });
-function resumeFollow(ms){ clearTimeout(followTimer); followTimer = setTimeout(() => { if(S.status === 'run' || document.body.classList.contains('big')) setFollow(true); }, ms); }
+function resumeFollow(ms){ clearTimeout(followTimer); followTimer = setTimeout(() => { if(!planMode && (S.status === 'run' || document.body.classList.contains('big'))) setFollow(true); }, ms); }
 function setFollow(f){ follow = f; $('followBtn').classList.toggle('on', f); $('follow2').classList.toggle('on', f); if(typeof applyBearing === 'function') applyBearing(); if(f && pos) map.setView(pos, Math.max(map.getZoom(), 15)); }
 function setOverlay(on){ S.overlay = on;
   if(on){ map.removeLayer(osm); cyclosm.addTo(map); overlay.addTo(map); }
@@ -269,7 +290,7 @@ async function knLoad(){
       if(knPts.some(k => k[0] === ref && dist([k[1],k[2]], [e.lat,e.lon]) < 700)) return;   // dubbele punten van hetzelfde knooppunt
       knPts.push([ref, e.lat, e.lon]);
       L.marker([e.lat, e.lon], {icon: L.divIcon({className:'kn', html:`<span>${ref}</span>`, iconSize:[32,32], iconAnchor:[16,16]}), zIndexOffset:500})
-        .on('click', () => knPopup(ref, e.lat, e.lon)).addTo(knLayer);
+        .on('click', () => planMode ? planAdd(ref, e.lat, e.lon) : knPopup(ref, e.lat, e.lon)).addTo(knLayer);
     });
   }catch(err){ knFails++; if(knFails < 6) setTimeout(knLoad, 3000 * knFails); }   // server bezet: later opnieuw
   finally { knBusy = false; }
@@ -282,13 +303,54 @@ function knPopup(ref, lat, lon){
     (S.dest ? `<button id="knAdd" style="${btn}background:#e3001b;color:#fff">➕ Aan route toevoegen</button>` : '')).openOn(map);
   setTimeout(() => {
     const g = document.getElementById('knGo'), a = document.getElementById('knAdd');
-    if(g) g.onclick = () => { map.closePopup(); S.dest = {name:'Knooppunt ' + ref, lat, lon, via:[], route:null, cum:null}; save(true); showDest(); planRoute(); };
+    if(g) g.onclick = () => { map.closePopup(); S.dest = {name:'Knooppunt ' + ref, lat, lon, via:[], kps:[ref], route:null, cum:null}; save(true); showDest(); planRoute(); };
     if(a) a.onclick = () => { map.closePopup(); const d = S.dest; d.via = (d.via || []).concat([[d.lat, d.lon]]);
       const nm = d.name.startsWith('Knooppunt') ? d.name + ' → ' + ref : d.name + ' → knooppunt ' + ref;
+      if(d.kps) d.kps.push(ref);
       Object.assign(d, {name:nm, lat, lon, route:null, cum:null}); save(true); showDest(); planRoute(); };
   }, 0);
 }
 map.on('moveend zoomend', knRefresh);
+/* ---------- Knooppuntenplanner ---------- */
+let planMode = false, planPending = false;
+function setPlan(on){
+  planMode = on; document.body.classList.toggle('planning', on); $('planBtn').classList.toggle('on', on);
+  if(on){
+    if(!S.overlay) setOverlay(true);
+    setBig(true); setTimeout(() => { setFollow(false); clearTimeout(followTimer); if(map.getZoom() < 14) map.setZoom(14); }, 120);
+    if(S.dest && !S.dest.kps) { S.dest = null; showDest(); }   // gewone bestemming vervangen door knooppuntenroute
+    knRefresh(); renderPlan();
+  } else { setBig(false); resumeFollow(3000); }
+}
+function renderPlan(){
+  const d = S.dest, k = d && d.kps ? d.kps : [];
+  const tot = d && d.route && d.cum ? `<span class="tot">${nl(d.cum.at(-1)/1000, 1)} km</span>` : '';
+  $('planSeq').innerHTML = k.length ? k.map(r => `<span class="kp">${r}</span>`).join('<span class="ar">→</span>') + tot
+    : '<span style="color:var(--dim);font-weight:500">Nog geen knooppunten gekozen</span>';
+  $('planHint').textContent = map.getZoom() < 13 ? 'Zoom in om de knooppunten te zien.' : 'Tik de knooppunten op de kaart aan in de volgorde waarin je wilt fietsen.';
+}
+function planAdd(ref, lat, lon){
+  const d = S.dest;
+  if(!d || !d.kps) S.dest = {name:'Knooppunt ' + ref, lat, lon, via:[], kps:[ref], route:null, cum:null};
+  else {
+    if(d.kps.at(-1) === ref && dist([d.lat, d.lon], [lat, lon]) < 700) return;   // zelfde knooppunt nog eens
+    d.via = (d.via || []).concat([[d.lat, d.lon]]); d.kps.push(ref);
+    Object.assign(d, {name:'Knooppunt ' + d.kps.join(' → '), lat, lon});
+  }
+  if(navigator.vibrate) navigator.vibrate(40);
+  save(true); showDest(false); renderPlan(); planReplan();
+}
+function planReplan(){ if(replanning){ planPending = true; return; } planRoute('plan').then(renderPlan); }
+$('planBtn').onclick = () => setPlan(!planMode);
+$('planDone').onclick = () => { setPlan(false); if(S.dest && S.dest.route) showDest(true); };
+$('planClear').onclick = () => { S.dest = null; save(true); showDest(); renderPlan(); };
+$('planUndo').onclick = () => {
+  const d = S.dest; if(!d || !d.kps) return;
+  if(d.kps.length <= 1){ S.dest = null; }
+  else { d.kps.pop(); const p = d.via.pop(); Object.assign(d, {name:'Knooppunt ' + d.kps.join(' → '), lat:p[0], lon:p[1], route:null, cum:null}); }
+  save(true); showDest(false); renderPlan(); if(S.dest) planReplan();
+};
+map.on('zoomend', () => { if(planMode) renderPlan(); });
 async function knoop(nums){
   const c = pos || [map.getCenter().lat, map.getCenter().lng];
   msg('Knooppunten zoeken…');
@@ -305,7 +367,7 @@ async function knoop(nums){
     }
     $('q').value = '';
     const end = pts.pop();
-    S.dest = {name:'Knooppunt ' + nums.join(' → '), lat:end[0], lon:end[1], via:pts, route:null, cum:null};
+    S.dest = {name:'Knooppunt ' + nums.join(' → '), lat:end[0], lon:end[1], via:pts, kps:nums.slice(), route:null, cum:null};
     save(true); showDest(true); msg('');
     if(pos) await planRoute(); else msg('Knooppunten gevonden — route volgt zodra er gps is.');
   }catch(e){ msg('Knooppunten zoeken mislukt — geen internet? Probeer het zo nog eens.'); }
@@ -320,20 +382,24 @@ async function setDest(name, lat, lon){
   await planRoute();
 }
 let replanning = false, offCount = 0, lastOff = 0;
-async function planRoute(reroute){
-  if(!S.dest || !pos || replanning) return;
+async function planRoute(reroute){                // reroute: true = van route af, 'plan' = tijdens knooppuntenplanner
+  if(!S.dest || replanning) return;
+  const pts = (pos ? [pos] : []).concat(S.dest.via || [], [[S.dest.lat, S.dest.lon]]);
+  if(pts.length < 2) return;
   replanning = true;
-  msg(reroute ? 'Van de route af — nieuwe route berekenen…' : 'Fietsroute berekenen…');
+  msg(reroute === true ? 'Van de route af — nieuwe route berekenen…' : 'Fietsroute berekenen…');
   try{
-    const u = `https://brouter.de/brouter?lonlats=${[pos, ...(S.dest.via||[]), [S.dest.lat, S.dest.lon]].map(p => p[1]+','+p[0]).join('|')}&profile=trekking&alternativeidx=0&format=geojson`;
+    const u = `https://brouter.de/brouter?lonlats=${pts.map(p => p[1]+','+p[0]).join('|')}&profile=trekking&alternativeidx=0&format=geojson`;
     const g = await (await fetch(u)).json();
     const route = g.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for(let i=1;i<route.length;i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
-    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; save(true); msg(reroute ? 'Route herberekend.' : '');
-    if(reroute){ if(navigator.vibrate) navigator.vibrate([150, 100, 150]); notify(true); }
+    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; save(true); msg(reroute === true ? 'Route herberekend.' : '');
+    if(reroute === true){ if(navigator.vibrate) navigator.vibrate([150, 100, 150]); notify(true); }
   }catch(e){ if(!reroute){ S.dest.route = null; msg('Geen route gevonden — ik toon de afstand hemelsbreed.'); } else msg('Herberekenen mislukt — probeer het zo opnieuw.'); }
   finally { replanning = false; offCount = 0; }
   showDest(!reroute);
+  if(planMode) renderPlan();
+  if(planPending){ planPending = false; planRoute('plan'); }   // tussentijds bijgetikt knooppunt
 }
 function segDist(p, a, b){                       // afstand punt–lijnstuk in meters (+ positie t op het stuk)
   const kx = Math.cos(p[0]*Math.PI/180) * 111320, ky = 110540;
@@ -416,7 +482,9 @@ function showDest(fit){
   [routeCasing, routeLine, routeAnts].forEach(l => l.setLatLngs(d && d.route ? d.route : []));
   $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (d && d.route));
   if(!d) return;
-  $('destName').textContent = '→ ' + d.name;
+  $('destName').innerHTML = d.kps && d.kps.length
+    ? '→ volgend knooppunt <b class="kpNext">' + d.kps[0] + '</b>' + (d.kps.length > 1 ? ' → ' + d.kps.slice(1).join(' → ') : '')
+    : '→ ' + d.name;
   destMarker = L.marker([d.lat, d.lon]).addTo(map);
   if(fit){ setFollow(false); resumeFollow(8000); map.fitBounds(d.route ? routeLine.getBounds() : L.latLngBounds([pos || [d.lat,d.lon], [d.lat,d.lon]]), {padding:[30,30]}); }
   renderDest();
@@ -476,7 +544,7 @@ function onFix(p){
   if(c.accuracy <= MAXACC) updHeading(c, here);
   if(follow) map.setView(here, Math.max(map.getZoom(), 16), {animate:false});
   gpsStatus(`± ${Math.round(c.accuracy)} m`, c.accuracy <= 10 ? 'var(--go)' : c.accuracy <= MAXACC ? 'var(--warn)' : 'var(--stop)');
-  if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ S.dest.via.shift(); save(true); showDest(); }  // knooppunt gepasseerd
+  if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ S.dest.via.shift(); if(S.dest.kps && S.dest.kps.length > 1) S.dest.kps.shift(); save(true); showDest(); }  // knooppunt gepasseerd
   if(S.dest && !S.dest.route && !S.dest.triedRoute){ S.dest.triedRoute = true; planRoute(); }
   if(c.accuracy > MAXACC){ render(); return; }
 
@@ -622,7 +690,7 @@ $('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen(
 document.addEventListener('fullscreenchange', () => { $('fsBtn').textContent = document.fullscreenElement ? '⛶ Scherm normaal' : '⛶ Volledig scherm'; setTimeout(fitMap, 200); });
 if(!document.documentElement.requestFullscreen || inApp) $('fsBtn').style.display = 'none';
 
-$('bigClose').onclick = () => setBig(false);
+$('bigClose').onclick = () => planMode ? setPlan(false) : setBig(false);
 $('ovBtn2').onclick = () => setOverlay(!S.overlay);
 $('follow2').onclick = () => setFollow(!follow);
 $('miniMain').onclick = () => $('mainBtn').onclick();
