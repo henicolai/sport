@@ -95,6 +95,7 @@
   #planHint{font-size:14px;color:var(--dim)}
   #planSeq{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:8px 0;min-height:34px;font-weight:700}
   #planSeq .kp{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:0 4px;border-radius:16px;background:#fff;color:#111;border:3px solid #138a36;box-sizing:border-box;font-size:15px}
+  #planSeq .kp.free{border-color:#e3001b;background:#fff;font-size:14px}
   #planSeq .ar{color:var(--dim)}
   #planSeq .tot{margin-left:auto;font-size:15px;color:var(--acc)}
   .planBtns{display:flex;gap:5px}
@@ -173,7 +174,7 @@
 </form>
 <ul id="results"></ul>
 <div id="plan">
-  <div id="planHint">Tik de knooppunten op de kaart aan in de volgorde waarin je wilt fietsen.</div>
+  <div id="planHint">Tik knooppunten aan in de volgorde waarin je wilt fietsen. Tik ergens anders op de kaart voor een los punt 📍.</div>
   <div id="planSeq"></div>
   <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
 </div>
@@ -327,17 +328,21 @@ function setPlan(on){
 function renderPlan(){
   const d = S.dest, k = d && d.kps ? d.kps : [];
   const tot = d && d.route && d.cum ? `<span class="tot">${nl(d.cum.at(-1)/1000, 1)} km</span>` : '';
-  $('planSeq').innerHTML = k.length ? k.map(r => `<span class="kp">${r}</span>`).join('<span class="ar">→</span>') + tot
+  $('planSeq').innerHTML = k.length ? k.map(r => r === FREE ? '<span class="kp free">📍</span>' : `<span class="kp">${r}</span>`).join('<span class="ar">→</span>') + tot
     : '<span style="color:var(--dim);font-weight:500">Nog geen knooppunten gekozen</span>';
-  $('planHint').textContent = map.getZoom() < 13 ? 'Zoom in om de knooppunten te zien.' : 'Tik de knooppunten op de kaart aan in de volgorde waarin je wilt fietsen.';
+  $('planHint').textContent = map.getZoom() < 13 ? 'Zoom in om de knooppunten te zien — of tik ergens voor een los punt 📍.'
+    : 'Tik knooppunten aan in de volgorde waarin je wilt fietsen. Tik ergens anders op de kaart voor een los punt 📍.';
 }
+const FREE = '📍';
+function kpName(k){ return (k.every(r => r !== FREE) ? 'Knooppunt ' : 'Route ') + k.join(' → '); }
 function planAdd(ref, lat, lon){
   const d = S.dest;
-  if(!d || !d.kps) S.dest = {name:'Knooppunt ' + ref, lat, lon, via:[], kps:[ref], route:null, cum:null};
+  if(!d || !d.kps) S.dest = {name:kpName([ref]), lat, lon, via:[], kps:[ref], route:null, cum:null};
   else {
-    if(d.kps.at(-1) === ref && dist([d.lat, d.lon], [lat, lon]) < 700) return;   // zelfde knooppunt nog eens
+    const near = dist([d.lat, d.lon], [lat, lon]);
+    if(d.kps.at(-1) === ref && near < (ref === FREE ? 15 : 700)) return;   // zelfde punt nog eens
     d.via = (d.via || []).concat([[d.lat, d.lon]]); d.kps.push(ref);
-    Object.assign(d, {name:'Knooppunt ' + d.kps.join(' → '), lat, lon});
+    Object.assign(d, {name:kpName(d.kps), lat, lon});
   }
   if(navigator.vibrate) navigator.vibrate(40);
   save(true); showDest(false); renderPlan(); planReplan();
@@ -349,10 +354,11 @@ $('planClear').onclick = () => { S.dest = null; save(true); showDest(); renderPl
 $('planUndo').onclick = () => {
   const d = S.dest; if(!d || !d.kps) return;
   if(d.kps.length <= 1){ S.dest = null; }
-  else { d.kps.pop(); const p = d.via.pop(); Object.assign(d, {name:'Knooppunt ' + d.kps.join(' → '), lat:p[0], lon:p[1], route:null, cum:null}); }
+  else { d.kps.pop(); const p = d.via.pop(); Object.assign(d, {name:kpName(d.kps), lat:p[0], lon:p[1], route:null, cum:null}); }
   save(true); showDest(false); renderPlan(); if(S.dest) planReplan();
 };
 map.on('zoomend', () => { if(planMode) renderPlan(); });
+map.on('click', e => { if(planMode) planAdd(FREE, e.latlng.lat, e.latlng.lng); });   // los punt
 async function knoop(nums){
   const c = pos || [map.getCenter().lat, map.getCenter().lng];
   msg('Knooppunten zoeken…');
@@ -485,7 +491,7 @@ function showDest(fit){
   $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (d && d.route));
   if(!d) return;
   $('destName').innerHTML = d.kps && d.kps.length
-    ? '→ volgend knooppunt <b class="kpNext">' + d.kps[0] + '</b>' + (d.kps.length > 1 ? ' → ' + d.kps.slice(1).join(' → ') : '')
+    ? (d.kps[0] === '📍' ? '→ volgend punt <b class="kpNext">📍</b>' : '→ volgend knooppunt <b class="kpNext">' + d.kps[0] + '</b>') + (d.kps.length > 1 ? ' → ' + d.kps.slice(1).join(' → ') : '')
     : '→ ' + d.name;
   destMarker = L.marker([d.lat, d.lon]).addTo(map);
   if(fit){ setFollow(false); resumeFollow(8000); map.fitBounds(d.route ? routeLine.getBounds() : L.latLngBounds([pos || [d.lat,d.lon], [d.lat,d.lon]]), {padding:[30,30]}); }
