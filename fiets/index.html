@@ -40,6 +40,9 @@
   body.navon #speedCard .nav svg{width:48px;height:48px}
   #mini .nav svg{width:52px;height:52px}
   #speedCard .side{display:flex;flex-direction:column;gap:8px;text-align:right;padding-left:10px;border-left:1px solid var(--line)}
+  .sideBtns{display:flex;flex-direction:column;gap:4px;margin-top:2px}
+  .sideBtns button{font-size:12px;padding:6px 6px;border-radius:9px;white-space:nowrap}
+  .sideBtns button#altBtn.on{background:var(--acc);color:#0b2410}
   #speedCard .side .val{font-size:24px;white-space:nowrap}
   #speedCard .side .val small{font-size:12px}
   #speed{font-size:clamp(52px,19vw,76px);white-space:nowrap;color:var(--acc);font-variant-numeric:tabular-nums;font-weight:800;line-height:1}
@@ -133,6 +136,7 @@
   <div class="side">
     <div><div class="lbl">Gemiddeld</div><div class="val" id="avg">–<small> km/u</small></div></div>
     <div><div class="lbl">Maximum</div><div class="val" id="max">–<small> km/u</small></div></div>
+    <div class="sideBtns"><button class="small" id="altBtn">⛰️ Hoogte</button><button class="small" id="newBtn">↺ Nw rit</button></div>
   </div>
 </div>
 <div class="grid">
@@ -160,9 +164,7 @@
   <button class="small" id="bigBtn">⤢ Grote kaart</button>
   <button class="small" id="fsBtn">⛶ Volledig scherm</button>
   <button class="small" id="mapBtn">Kaart verbergen</button>
-  <button class="small" id="altBtn">⛰️ Hoogte</button>
   <button class="small" id="gpxBtn" disabled>⬇ GPX</button>
-  <button class="small" id="newBtn">↺ Nw rit</button>
 </div>
 
 <form class="search" id="searchForm">
