@@ -111,6 +111,14 @@
   .faq details[open] summary::after{content:"–"}
   .faq details p{margin:0 0 14px;color:#c3d8ca}
 
+  .don{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;background:linear-gradient(135deg,#1a3324,#16261d);
+       border:1px solid #2f5a3d;border-radius:22px;padding:26px 28px}
+  .donIc{font-size:44px;line-height:1}
+  .don h2{margin-bottom:6px}
+  .don p{margin:0;color:#c3d8ca;font-size:16px;max-width:36em}
+  .donBtn{text-align:center}
+  .donSmall{font-size:13px;color:var(--dim);margin-top:8px}
+  @media (max-width:760px){.don{grid-template-columns:1fr;text-align:center;justify-items:center;padding:24px 20px}}
   .final{text-align:center}
   .final .cta{justify-content:center}
   footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
@@ -250,11 +258,27 @@
   </div>
 </section>
 
+<section id="steun">
+  <div class="wrap">
+    <div class="don">
+      <div class="donIc">☕</div>
+      <div class="donTxt">
+        <h2>Steun de Fietsteller</h2>
+        <p>De Fietsteller is gratis en blijft gratis, zonder reclame. Heb je er plezier van? Dan is een kleine donatie welkom. Daarmee help je de app verder te ontwikkelen.</p>
+      </div>
+      <div class="donBtn">
+        <a class="btn" href="https://bunq.me/fietsteller" target="_blank" rel="noopener">💚 Doneer via bunq.me</a>
+        <div class="donSmall">Betalen met iDEAL, elk bedrag is welkom</div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="vragen" class="faq">
   <div class="wrap">
     <h2>Veelgestelde vragen</h2>
     <p class="sub">Staat je vraag er niet tussen? Probeer de app gewoon even uit, het kost niets.</p>
-    <details><summary>Kost het iets?</summary><p>Nee. De Fietsteller is gratis, zonder abonnement, zonder reclame en zonder account.</p></details>
+    <details><summary>Kost het iets?</summary><p>Nee. De Fietsteller is gratis, zonder abonnement, zonder reclame en zonder account. Wil je de app steunen, dan kan dat met een <a href="https://bunq.me/fietsteller" target="_blank" rel="noopener">vrijwillige donatie</a>.</p></details>
     <details><summary>Werkt het zonder internet?</summary><p>De app zelf en het meten van snelheid, tijd en afstand werken offline, want dat gaat via de GPS van je telefoon. Kaarten, zoeken en routes plannen hebben wel internet nodig.</p></details>
     <details><summary>Kost het veel batterij?</summary><p>GPS gebruikt altijd wat stroom, net als bij andere fietsapps. Met het scherm op slot of de kaart verborgen gaat je batterij het langst mee.</p></details>
     <details><summary>Heb ik een Galaxy Watch nodig?</summary><p>Nee, de telefoon is genoeg. Een horloge is handig: de melding met je snelheid en de knoppen Pauze en Stop verschijnt dan ook op je pols. Dat werkt met elk horloge dat meldingen van je telefoon doorstuurt.</p></details>
@@ -274,6 +298,7 @@
 <div class="wrap">
   <footer>
     <span>Fietsteller · kaartgegevens © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers</span>
+    <span><a href="https://bunq.me/fietsteller" target="_blank" rel="noopener">💚 Doneer</a></span>
     <span>Ook van deze maker: <a href="../">⛸️ Schaatsrondjes</a> · <a href="../pont/">⛴️ Pontteller</a></span>
   </footer>
 </div>
