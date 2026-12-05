@@ -23,6 +23,10 @@
   .val{font-variant-numeric:tabular-nums;font-weight:700;line-height:1.05;margin-top:3px;font-size:30px}
   .val small{font-size:14px;color:var(--dim);font-weight:500}
   #speedCard{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .lblRow{display:flex;align-items:center;gap:8px}
+  .compass{background:none;border:0;padding:0;width:30px;height:30px;line-height:0;border-radius:50%}
+  .compass svg{width:30px;height:30px;transition:transform .4s}
+  #head2 .compass{display:inline-block;width:30px;height:30px;vertical-align:middle}
   .nav{display:none;flex-direction:column;align-items:center;justify-content:center;min-width:66px;line-height:1}
   body.navon .nav{display:flex}
   .nav svg{width:58px;height:58px;display:block}
@@ -132,7 +136,7 @@
 </header>
 
 <div class="card" id="speedCard">
-  <div><div class="lbl">Snelheid</div><div id="speed">0,0<small> km/u</small></div></div>
+  <div><div class="lbl lblRow">Snelheid <button class="compass" id="compass" title="Noord boven / rijrichting boven"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="rgba(0,0,0,.35)" stroke="#93ad9c" stroke-width="1.5"/><polygon points="20,4 26,20 14,20" fill="#ff3b3b"/><polygon points="20,36 26,20 14,20" fill="#eef7f0"/><text x="20" y="15.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">N</text></svg></button></div><div id="speed">0,0<small> km/u</small></div></div>
   <div class="nav" id="nav"><div id="navArrow"></div><div class="navDist" id="navDist"></div></div>
   <div class="side">
     <div><div class="lbl">Gemiddeld</div><div class="val" id="avg">–<small> km/u</small></div></div>
@@ -181,7 +185,7 @@
 <div id="mapWrap"><div id="map"></div>
   <div id="mini"><div id="miniTxt"><div class="mt"><b id="miniV">0,0</b><small> km/u</small><div id="miniSub">0,00 km</div></div>
     <div class="nav" id="miniNav"><div id="miniArrow"></div><div class="navDist" id="miniNavDist"></div></div></div>
-    <button class="small" id="ovBtn2">🗺️</button><button class="small" id="follow2">◎</button><button class="small" id="head2">🧭</button>
+    <button class="small" id="ovBtn2">🗺️</button><button class="small" id="follow2">◎</button><button class="small" id="head2"><span class="compass"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="rgba(0,0,0,.35)" stroke="#93ad9c" stroke-width="1.5"/><polygon points="20,4 26,20 14,20" fill="#ff3b3b"/><polygon points="20,36 26,20 14,20" fill="#eef7f0"/><text x="20" y="15.5" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">N</text></svg></span></button>
     <button class="small" id="miniMain">▶</button><button class="small" id="bigClose">✕</button></div>
 </div>
 
@@ -519,7 +523,10 @@ function updHeading(c, here){
   if(hd == null) hd = h; else { const d = ((h - hd + 540) % 360) - 180; hd = (hd + d * 0.4 + 360) % 360; }
   applyBearing();
 }
-function applyBearing(){ map.setBearing(S.headUp && follow && hd != null ? -hd : 0); }
+function applyBearing(){ map.setBearing(S.headUp && follow && hd != null ? -hd : 0); turnCompass(); }
+function turnCompass(){ const b = map.getBearing ? map.getBearing() : 0;
+  document.querySelectorAll('.compass svg').forEach(el => el.style.transform = `rotate(${b}deg)`); }
+map.on('rotate', turnCompass);
 function setHeadUp(on){ S.headUp = on; [$('headBtn'), $('head2')].forEach(b => b.classList.toggle('on', on));
   $('headBtn').textContent = on ? '🧭 Rijrichting boven' : '🧭 Noord boven'; applyBearing(); save(true); }
 /* Kaart precies passend in het scherm, zodat je positie in het midden van wat je ziet staat */
@@ -689,6 +696,7 @@ $('mapBtn').onclick = () => setMapHidden(!S.mapHidden);
 function setAlt(on){ S.showAlt = on; document.body.classList.toggle('alt', on); $('altBtn').classList.toggle('on', on); save(true); setTimeout(fitMap, 30); }
 $('headBtn').onclick = () => setHeadUp(!S.headUp);
 $('head2').onclick = () => setHeadUp(!S.headUp);
+$('compass').onclick = () => { setHeadUp(!S.headUp); msg(S.headUp ? 'Rijrichting boven' : 'Noord boven'); };
 $('altBtn').onclick = () => setAlt(!S.showAlt);
 $('bigBtn').onclick = () => setBig(true);
 /* Volledig scherm: verbergt adresbalk en Chrome-knoppen */
