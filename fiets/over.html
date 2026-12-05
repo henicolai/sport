@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1a14">
+<title>Fietsteller — snelheid, afstand en route op je telefoon en horloge</title>
+<meta name="description" content="Gratis fietscomputer in je browser: actuele, gemiddelde en maximale snelheid, afstand, tijd, fietskaart, knooppuntenplanner en bediening vanaf je Galaxy Watch.">
+<meta property="og:title" content="Fietsteller">
+<meta property="og:description" content="Gratis fietscomputer voor je telefoon en horloge — zonder account, zonder reclame.">
+<meta property="og:image" content="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#0f1a14;--card:#16261d;--line:#26402f;--txt:#eef7f0;--dim:#93ad9c;--acc:#7ee08a;--go:#3ddc97;--stop:#ff6b6b;--warn:#ffd166}
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;
+       padding-bottom:env(safe-area-inset-bottom)}
+  a{color:var(--acc)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+
+  /* top bar */
+  .top{display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 16px) 0 8px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--txt);text-decoration:none}
+  .brand img{width:34px;height:34px;border-radius:9px}
+  .top nav a{color:var(--dim);text-decoration:none;font-size:15px;margin-left:18px}
+  .top nav a:hover{color:var(--txt)}
+
+  /* hero */
+  .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:40px 0 56px}
+  .eyebrow{color:var(--acc);font-size:13px;font-weight:650;letter-spacing:1.2px;text-transform:uppercase}
+  h1{font-size:clamp(34px,5.2vw,54px);line-height:1.05;margin:10px 0 16px;letter-spacing:-.5px}
+  h1 em{font-style:normal;color:var(--acc)}
+  .lead{font-size:19px;color:#cfe3d5;max-width:34em;margin:0 0 26px}
+  .cta{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:17px;font-weight:650;border:0;border-radius:14px;padding:14px 22px;
+       text-decoration:none;cursor:pointer;color:#062b1b;background:var(--go)}
+  .btn.ghost{background:var(--line);color:var(--txt)}
+  .btn:active{transform:scale(.98)}
+  .note{font-size:14px;color:var(--dim);margin-top:14px}
+  .note b{color:var(--txt);font-weight:600}
+
+  /* phone mockup */
+  .devices{position:relative;display:flex;justify-content:center;min-height:520px}
+  .phone{width:262px;border-radius:38px;background:#050906;padding:12px;border:1px solid #2b3d31;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 6px #111b15}
+  .screen{border-radius:28px;background:var(--bg);overflow:hidden;padding:12px 10px 10px;font-variant-numeric:tabular-nums}
+  .sbar{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:8px;padding:0 2px}
+  .sbar b{color:var(--txt);font-weight:650}
+  .sbar i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--go);margin-right:5px;vertical-align:middle}
+  .c{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 9px}
+  .l{font-size:8.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px}
+  .v{font-weight:700;font-size:20px;line-height:1.05;margin-top:2px}
+  .v small{font-size:10px;color:var(--dim);font-weight:500}
+  .spd{display:flex;justify-content:space-between;align-items:center}
+  .spd .big{white-space:nowrap;font-size:48px;font-weight:800;color:var(--acc);line-height:1}
+  .spd .big small{font-size:15px;color:var(--dim);font-weight:500}
+  .spd .side{border-left:1px solid var(--line);padding-left:8px;text-align:right;display:flex;flex-direction:column;gap:5px}
+  .spd .side .v{font-size:16px}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:5px}
+  .bt{display:grid;grid-template-columns:2fr 1fr 1fr;gap:5px;margin-top:5px}
+  .bt span{border-radius:10px;padding:9px 4px;text-align:center;font-weight:650;font-size:13px;background:var(--line)}
+  .bt .p{background:var(--warn);color:#3a2a00}
+  .bt .s{background:var(--stop);color:#330808}
+  .map{height:150px;border-radius:12px;margin-top:6px;border:1px solid var(--line);overflow:hidden;background:#dfe7dc}
+  .map svg{display:block;width:100%;height:100%}
+
+  /* watch mockup */
+  .watch{position:absolute;right:-6px;bottom:6px;width:150px;height:150px;border-radius:50%;background:#050906;border:7px solid #2a3a30;
+         box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 3px #111b15;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px}
+  .watch .wt{font-size:9px;color:var(--dim);display:flex;align-items:center;gap:4px}
+  .watch .wt img{width:12px;height:12px;border-radius:3px}
+  .watch .wv{font-size:24px;font-weight:800;color:var(--acc);line-height:1.05;margin:3px 0 1px;font-variant-numeric:tabular-nums}
+  .watch .wv small{font-size:10px;color:var(--dim);font-weight:500}
+  .watch .ws{font-size:9.5px;color:#cfe3d5;font-variant-numeric:tabular-nums}
+  .watch .wb{display:flex;gap:4px;margin-top:6px}
+  .watch .wb span{font-size:8.5px;font-weight:650;border-radius:20px;padding:4px 7px;background:var(--line)}
+  .watch .wb .s{background:var(--stop);color:#330808}
+
+  /* sections */
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  h2{font-size:clamp(26px,3.4vw,34px);margin:0 0 8px;letter-spacing:-.3px}
+  .sub{color:var(--dim);font-size:17px;margin:0 0 30px;max-width:40em}
+  .feat{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .f .ic{font-size:26px;line-height:1}
+  .f h3{font-size:17px;margin:12px 0 6px}
+  .f p{margin:0;color:#c3d8ca;font-size:15px}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;counter-reset:s}
+  .st{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 20px 20px 20px}
+  .st::before{counter-increment:s;content:counter(s);display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;
+              background:var(--acc);color:#0b2410;font-weight:800;margin-bottom:12px}
+  .st h3{font-size:17px;margin:0 0 6px}
+  .st p{margin:0;color:#c3d8ca;font-size:15px}
+  .st p + p{margin-top:8px}
+  kbd{font:inherit;font-size:.92em;background:var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap}
+
+  .tabs{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:18px}
+  .tabs button{font:inherit;font-size:15px;font-weight:600;border:0;border-radius:9px;padding:8px 16px;background:transparent;color:var(--dim);cursor:pointer}
+  .tabs button.on{background:var(--line);color:var(--txt)}
+  .pane{display:none}
+  .pane.on{display:grid}
+
+  .faq details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 18px;margin-bottom:10px}
+  .faq summary{cursor:pointer;font-weight:650;font-size:16px;padding:12px 0;list-style:none;display:flex;justify-content:space-between;gap:12px}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";color:var(--acc);font-size:22px;line-height:1}
+  .faq details[open] summary::after{content:"–"}
+  .faq details p{margin:0 0 14px;color:#c3d8ca}
+
+  .final{text-align:center}
+  .final .cta{justify-content:center}
+  footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  footer a{color:var(--dim)}
+
+  @media (max-width:860px){
+    .hero{grid-template-columns:1fr;gap:28px;padding-top:24px}
+    .devices{min-height:0;padding-bottom:30px}
+    .watch{right:calc(50% - 200px)}
+    .feat,.steps{grid-template-columns:1fr 1fr}
+    .top nav a:not(.keep){display:none}
+  }
+  @media (max-width:560px){
+    .feat,.steps{grid-template-columns:1fr}
+    .watch{right:4px;width:128px;height:128px;bottom:0}
+    .watch .wv{font-size:20px}
+    .phone{width:236px}
+    .spd .big{font-size:38px}
+    .spd .side .v{font-size:15px}
+    .spd .side .v small{display:none}
+    .screen .v{white-space:nowrap}
+    .watch .ws{font-size:8.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <a class="brand" href="#"><img src="icon-192.png" alt="">Fietsteller</a>
+    <nav>
+      <a href="#functies">Functies</a>
+      <a href="#installeren">Installeren</a>
+      <a href="#vragen">Vragen</a>
+      <a class="keep" href="./">Open app →</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Gratis fietscomputer · in je browser</div>
+      <h1>Je fietsrit in één oogopslag, <em>op je telefoon én je pols.</em></h1>
+      <p class="lead">Snelheid, gemiddelde, maximum, afstand en tijd, met een echte fietskaart, knooppuntenplanner en navigatie naar je bestemming. Pauzeren en stoppen doe je vanaf je horloge.</p>
+      <div class="cta">
+        <a class="btn" href="./">🚲 Open de Fietsteller</a>
+        <button class="btn ghost" id="installBtn" hidden>⬇ Installeer als app</button>
+        <a class="btn ghost" href="#installeren" id="howBtn">Zo installeer je hem</a>
+      </div>
+      <p class="note" id="installNote"><b>Geen account, geen reclame, niets te downloaden uit een app-winkel.</b> Je ritten blijven op je eigen telefoon.</p>
+    </div>
+
+    <div class="devices" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <div class="sbar"><b>🚲 Fietsteller</b><span><i></i>GPS ±4 m</span></div>
+          <div class="c spd">
+            <div><div class="l">Snelheid</div><div class="big">23,4<small> km/u</small></div></div>
+            <div class="side">
+              <div><div class="l">Gem.</div><div class="v">19,8<small> km/u</small></div></div>
+              <div><div class="l">Max</div><div class="v">31,2<small> km/u</small></div></div>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="c"><div class="l">Tijd</div><div class="v">0:47:12</div></div>
+            <div class="c"><div class="l">Afstand</div><div class="v">15,58<small> km</small></div></div>
+          </div>
+          <div class="bt"><span class="p">Pauze</span><span class="s">Stop</span><span>🔒</span></div>
+          <div class="map">
+            <svg viewBox="0 0 240 150" preserveAspectRatio="xMidYMid slice">
+              <rect width="240" height="150" fill="#e6ece0"/>
+              <path d="M0 108 C40 98 70 120 110 104 S190 84 240 92" stroke="#9fc8e8" stroke-width="14" fill="none"/>
+              <rect x="150" y="10" width="70" height="44" rx="4" fill="#cfe2c2"/>
+              <rect x="14" y="16" width="52" height="34" rx="4" fill="#cfe2c2"/>
+              <path d="M0 70 H240 M80 0 V150 M178 0 V150" stroke="#fff" stroke-width="6"/>
+              <path d="M0 70 H240 M80 0 V150 M178 0 V150" stroke="#f3d27a" stroke-width="2.5"/>
+              <path d="M10 140 C40 120 60 80 80 70 S140 66 178 50 S220 20 236 14" stroke="#c43ad0" stroke-width="3.5" fill="none" stroke-dasharray="1 0"/>
+              <path d="M10 140 C40 120 60 80 80 70 S130 67 150 62" stroke="#e3001b" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+              <circle cx="150" cy="62" r="8" fill="#3ddc97" fill-opacity=".3"/>
+              <circle cx="150" cy="62" r="4.5" fill="#1a8f5a" stroke="#fff" stroke-width="2"/>
+              <g font-family="system-ui,sans-serif" font-size="8" font-weight="700" text-anchor="middle">
+                <circle cx="80" cy="70" r="7" fill="#fff" stroke="#e3001b" stroke-width="1.6"/><text x="80" y="72.8" fill="#e3001b">42</text>
+                <circle cx="178" cy="50" r="7" fill="#fff" stroke="#e3001b" stroke-width="1.6"/><text x="178" y="52.8" fill="#e3001b">17</text>
+              </g>
+              <path d="M228 6 l-4 10 h8 z" fill="#e3001b"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div class="watch">
+        <div class="wt"><img src="icon-192.png" alt="">Fietsteller</div>
+        <div class="wv">23,4<small> km/u</small></div>
+        <div class="ws">15,58 km · 0:47:12</div>
+        <div class="wb"><span>Pauze</span><span class="s">Stop</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="functies">
+  <div class="wrap">
+    <h2>Alles wat je onderweg wilt zien</h2>
+    <p class="sub">Grote, goed leesbare cijfers voor op het stuur, en een kaart die meedraait als je wilt.</p>
+    <div class="feat">
+      <div class="f"><div class="ic">⏱️</div><h3>Snelheid, tijd en afstand</h3><p>Actuele, gemiddelde en maximale snelheid, rijtijd en afstand in kilometers. Optioneel ook je hoogte.</p></div>
+      <div class="f"><div class="ic">⌚</div><h3>Bediening vanaf je horloge</h3><p>Je ritgegevens staan in een melding die ook op je Galaxy Watch verschijnt, met knoppen voor Pauze, Doorgaan en Stop.</p></div>
+      <div class="f"><div class="ic">🗺️</div><h3>Fietskaart en fietsroutes</h3><p>Een kaart gemaakt voor fietsers, met een laag voor de bewegwijzerde fietsroutes die je aan en uit kunt zetten.</p></div>
+      <div class="f"><div class="ic">🔢</div><h3>Knooppuntenplanner</h3><p>Tik je route bij elkaar langs fietsknooppunten of losse punten op de kaart, en zie hoe lang hij is.</p></div>
+      <div class="f"><div class="ic">📍</div><h3>Navigeren naar een bestemming</h3><p>Zoek een adres of tik op de kaart en kies "Hierheen fietsen". Een pijl en de resterende afstand wijzen je de weg.</p></div>
+      <div class="f"><div class="ic">🧭</div><h3>Kaart die meedraait</h3><p>Kies noord boven of rijrichting boven, of maak de kaart schermvullend met de belangrijkste cijfers erboven.</p></div>
+      <div class="f"><div class="ic">🔒</div><h3>Scherm op slot</h3><p>Vergrendel het scherm tegen per ongeluk tikken in je zak of op het stuur. Het scherm blijft aan zolang je rijdt.</p></div>
+      <div class="f"><div class="ic">⬇️</div><h3>Rit als GPX bewaren</h3><p>Download je gereden route als GPX-bestand voor Strava, Komoot of je eigen archief.</p></div>
+      <div class="f"><div class="ic">🛡️</div><h3>Privé en gratis</h3><p>Geen account en geen tracking. Je ritgegevens worden alleen op je eigen toestel bewaard.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="installeren">
+  <div class="wrap">
+    <h2>Installeren in drie stappen</h2>
+    <p class="sub">De Fietsteller is een web-app: je opent hem in je browser en zet hem op je beginscherm. Daarna start hij als een gewone app, ook zonder internet.</p>
+    <div class="tabs" role="tablist">
+      <button class="on" data-pane="android" role="tab">Android</button>
+      <button data-pane="iphone" role="tab">iPhone</button>
+    </div>
+
+    <div class="steps pane on" id="pane-android">
+      <div class="st"><h3>Open de app in Chrome</h3><p>Ga op je telefoon naar deze pagina en tik op <b>Open de Fietsteller</b>, of meteen op <b>Installeer als app</b> als die knop verschijnt.</p></div>
+      <div class="st"><h3>Zet hem op je beginscherm</h3><p>Tik in Chrome op het menu <kbd>⋮</kbd> en kies <kbd>App installeren</kbd> of <kbd>Toevoegen aan startscherm</kbd>.</p></div>
+      <div class="st"><h3>Sta locatie en meldingen toe</h3><p>Bij je eerste rit vraagt de app om je locatie (voor snelheid en afstand) en om meldingen. Sta beide toe.</p><p>Op je Galaxy Watch: zorg dat meldingen van Chrome in de Galaxy Wearable-app naar je horloge mogen.</p></div>
+    </div>
+
+    <div class="steps pane" id="pane-iphone">
+      <div class="st"><h3>Open de app in Safari</h3><p>Ga op je iPhone in <b>Safari</b> naar deze pagina en tik op <b>Open de Fietsteller</b>.</p></div>
+      <div class="st"><h3>Zet hem op je beginscherm</h3><p>Tik op de deelknop <kbd>⬆︎</kbd> en kies <kbd>Zet op beginscherm</kbd>. Start de Fietsteller daarna altijd vanaf dat icoon.</p></div>
+      <div class="st"><h3>Sta locatie en meldingen toe</h3><p>Sta locatie toe bij je eerste rit. Meldingen werken op de iPhone alleen als de app vanaf het beginscherm is gestart.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="vragen" class="faq">
+  <div class="wrap">
+    <h2>Veelgestelde vragen</h2>
+    <p class="sub">Staat je vraag er niet tussen? Probeer de app gewoon even uit, het kost niets.</p>
+    <details><summary>Kost het iets?</summary><p>Nee. De Fietsteller is gratis, zonder abonnement, zonder reclame en zonder account.</p></details>
+    <details><summary>Werkt het zonder internet?</summary><p>De app zelf en het meten van snelheid, tijd en afstand werken offline, want dat gaat via de GPS van je telefoon. Kaarten, zoeken en routes plannen hebben wel internet nodig.</p></details>
+    <details><summary>Kost het veel batterij?</summary><p>GPS gebruikt altijd wat stroom, net als bij andere fietsapps. Met het scherm op slot of de kaart verborgen gaat je batterij het langst mee.</p></details>
+    <details><summary>Heb ik een Galaxy Watch nodig?</summary><p>Nee, de telefoon is genoeg. Een horloge is handig: de melding met je snelheid en de knoppen Pauze en Stop verschijnt dan ook op je pols. Dat werkt met elk horloge dat meldingen van je telefoon doorstuurt.</p></details>
+    <details><summary>Waar blijven mijn gegevens?</summary><p>Alleen op je eigen telefoon, in de browser. Er wordt niets naar een server van de Fietsteller gestuurd. Voor de kaart, het zoeken van adressen en het plannen van routes gebruikt de app openbare OpenStreetMap-diensten.</p></details>
+    <details><summary>Kan ik mijn rit bewaren of delen?</summary><p>Ja. Na een rit download je hem als GPX-bestand. Dat kun je openen in onder meer Strava, Komoot en Google Earth.</p></details>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Klaar om te fietsen?</h2>
+    <p class="sub" style="margin-left:auto;margin-right:auto">Open de Fietsteller op je telefoon en tik op Start.</p>
+    <div class="cta"><a class="btn" href="./">🚲 Open de Fietsteller</a></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer>
+    <span>Fietsteller · kaartgegevens © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers</span>
+    <span>Ook van deze maker: <a href="../">⛸️ Schaatsrondjes</a> · <a href="../pont/">⛴️ Pontteller</a></span>
+  </footer>
+</div>
+
+<script>
+  // Tabs Android / iPhone (iPhone vooraf kiezen op iOS)
+  const tabs = document.querySelectorAll('.tabs button');
+  function show(name){
+    tabs.forEach(b => b.classList.toggle('on', b.dataset.pane === name));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
+  }
+  tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.pane)));
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) show('iphone');
+
+  // Installeerknop (Chrome/Edge/Samsung Internet op Android en desktop)
+  let deferred = null;
+  const installBtn = document.getElementById('installBtn');
+  const howBtn = document.getElementById('howBtn');
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e;
+    installBtn.hidden = false;
+    howBtn.hidden = true;
+  });
+  installBtn.addEventListener('click', async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    await deferred.userChoice;
+    deferred = null;
+    installBtn.hidden = true;
+  });
+  window.addEventListener('appinstalled', () => {
+    installBtn.hidden = true;
+    howBtn.hidden = true;
+    document.getElementById('installNote').innerHTML = '<b>Geïnstalleerd!</b> Je vindt de Fietsteller nu op je beginscherm.';
+  });
+
+  // Service worker registreren zodat de app meteen installeerbaar is
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {scope:'./'}).catch(() => {});
+</script>
+</body>
+</html>
