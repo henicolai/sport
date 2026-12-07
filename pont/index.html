@@ -57,7 +57,22 @@
   #paxDir{font-size:15px;line-height:1.35;white-space:nowrap}
   .paxCard .val{font-size:26px}
   #paxTot{font-size:40px;color:var(--water)}
-  .paxBtns{display:grid;grid-template-columns:3fr 1fr;gap:10px;margin-top:10px}
+  .paxBtns{display:grid;grid-template-columns:3fr 1fr 1fr;gap:10px;margin-top:10px}
+  #camBtn{font-size:24px}
+  /* cameratelling */
+  #cam{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
+  #cam.on{display:flex}
+  #camTop{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;background:#0a1a24}
+  #camTop .cnt{flex:1;font-size:15px;line-height:1.2}
+  #camTop .cnt b{font-size:30px;color:var(--water);font-variant-numeric:tabular-nums}
+  #camTop button{padding:10px 12px;font-size:16px;border-radius:10px}
+  #camBox{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #camWrap{position:relative;width:100%}
+  #camVideo{width:100%;height:auto;display:block}
+  #camCanvas{position:absolute;left:0;top:0;width:100%;height:100%}
+  #camBottom{padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);background:#0a1a24;font-size:13px;color:var(--dim)}
+  #camBottom input{width:100%}
+  #camStatus{margin-top:4px;text-align:center}
   #paxPlus{background:var(--water);color:#04263a;font-size:24px;padding:22px 10px}
   #paxMin{font-size:22px}
   .tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -104,6 +119,7 @@
 <div class="paxBtns">
   <button id="paxPlus" disabled>+1 passagier</button>
   <button id="paxMin" disabled>−1</button>
+  <button id="camBtn" title="Camera telt passagiers">📷</button>
 </div>
 
 <div class="btns">
@@ -132,6 +148,19 @@
   <button id="resetBtn" class="small">Steigers wissen</button>
 </div>
 
+<div id="cam">
+  <div id="camTop">
+    <div class="cnt">Ingestapt <b id="camIn">0</b> · uit <span id="camOut">0</span></div>
+    <button id="camOri" title="Lijn draaien">⇄ lijn</button>
+    <button id="camDir" title="Instaprichting">↓ in</button>
+    <button id="camClose">✕</button>
+  </div>
+  <div id="camBox"><div id="camWrap"><video id="camVideo" playsinline muted></video><canvas id="camCanvas"></canvas></div></div>
+  <div id="camBottom">
+    <label>Plaats van de tellijn<input type="range" id="camPos" min="10" max="90" value="50"></label>
+    <div id="camStatus">Er wordt niets opgenomen of verstuurd — de herkenning gebeurt op deze telefoon.</div>
+  </div>
+</div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
 
 <script>
@@ -409,6 +438,97 @@ document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
   if(S.running){ S.mode === 'gps' ? startGps() : stopGps(); }
   render();
 });
+
+/* ---------- Cameratelling (proef): kant-en-klare persoonsherkenning, niets opgeslagen ---------- */
+const CAM = {model:null, stream:null, raf:0, tracks:[], nextId:1, nIn:0, nOut:0, busy:false};
+function camCfg(){ S.cam = Object.assign({ori:'h', pos:0.5, dir:1}, S.cam || {}); return S.cam; }
+function loadScript(src){ return new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); }); }
+async function camOpen(){
+  const c = camCfg();
+  $('cam').classList.add('on'); $('camPos').value = Math.round(c.pos*100); camLabels();
+  $('camStatus').textContent = 'Herkenning laden… (eenmalig ca. 6 MB)';
+  try{
+    if(!CAM.model){
+      if(!window.tf) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      if(!window.cocoSsd) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      CAM.model = await cocoSsd.load({base:'lite_mobilenet_v2'});
+    }
+    CAM.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:640}, height:{ideal:480}}, audio:false});
+    const v = $('camVideo'); v.srcObject = CAM.stream; await v.play();
+    $('camStatus').textContent = S.running ? 'Telt mee: elke instapper gaat naar "Aan boord". Er wordt niets opgenomen of verstuurd.'
+                                           : 'Proefstand: start de dienst om mee te tellen. Er wordt niets opgenomen of verstuurd.';
+    keepAwake(); camLoop();
+  }catch(e){
+    $('camStatus').textContent = e && e.name === 'NotAllowedError' ? 'Geen toegang tot de camera — sta de camera toe voor deze app.'
+                               : 'Camera of herkenning kon niet starten (internet nodig bij eerste keer).';
+  }
+}
+function camClose(){
+  cancelAnimationFrame(CAM.raf); CAM.raf = 0;
+  if(CAM.stream){ CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null; }
+  $('cam').classList.remove('on'); CAM.tracks = [];
+}
+function camLabels(){
+  const c = camCfg();
+  $('camOri').textContent = c.ori === 'h' ? '⇄ lijn' : '⇅ lijn';
+  $('camDir').textContent = c.ori === 'h' ? (c.dir > 0 ? '↓ in' : '↑ in') : (c.dir > 0 ? '→ in' : '← in');
+}
+async function camLoop(){
+  const v = $('camVideo'), cv = $('camCanvas');
+  if(!CAM.stream) return;
+  if(!CAM.busy && v.readyState >= 2 && v.videoWidth){
+    CAM.busy = true;
+    if(cv.width !== v.videoWidth){ cv.width = v.videoWidth; cv.height = v.videoHeight; }
+    let dets = [];
+    try{ dets = (await CAM.model.detect(v, 15, 0.45)).filter(d => d.class === 'person'); }catch(e){}
+    camTrack(dets, cv.width, cv.height); camDraw(cv, dets);
+    CAM.busy = false;
+  }
+  CAM.raf = requestAnimationFrame(camLoop);
+}
+/* Eenvoudige volger: koppel elke herkende persoon aan het dichtstbijzijnde spoor */
+function camTrack(dets, W, H){
+  const c = camCfg(), now = performance.now(), maxD = 0.18 * Math.max(W, H), margin = 0.03;
+  const pts = dets.map(d => ({x: d.bbox[0] + d.bbox[2]/2, y: d.bbox[1] + d.bbox[3]/2}));
+  const used = new Set();
+  for(const t of CAM.tracks){
+    let bi = -1, bd = maxD;
+    pts.forEach((p, i) => { if(used.has(i)) return; const d = Math.hypot(p.x - t.x, p.y - t.y); if(d < bd){ bd = d; bi = i; } });
+    if(bi >= 0){ used.add(bi); t.x = pts[bi].x; t.y = pts[bi].y; t.seen = now; }
+  }
+  pts.forEach((p, i) => { if(!used.has(i)) CAM.tracks.push({id: CAM.nextId++, x: p.x, y: p.y, seen: now, side: 0, counted: false}); });
+  CAM.tracks = CAM.tracks.filter(t => now - t.seen < 1200);
+  for(const t of CAM.tracks){
+    const val = c.ori === 'h' ? t.y / H : t.x / W;          // positie 0..1 langs de looprichting
+    const s = val > c.pos + margin ? 1 : val < c.pos - margin ? -1 : 0;
+    if(s === 0) continue;
+    if(t.side === 0){ t.side = s; continue; }
+    if(s !== t.side && !t.counted){
+      t.counted = true;
+      if(s === c.dir){ CAM.nIn++; if(S.running) paxAdd(1); }   // over de lijn in de instaprichting
+      else CAM.nOut++;
+    }
+    t.side = s;
+  }
+  $('camIn').textContent = CAM.nIn; $('camOut').textContent = CAM.nOut;
+}
+function camDraw(cv, dets){
+  const g = cv.getContext('2d'), c = camCfg(), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  g.lineWidth = 3; g.strokeStyle = '#4fb3e8';
+  dets.forEach(d => g.strokeRect(d.bbox[0], d.bbox[1], d.bbox[2], d.bbox[3]));
+  g.strokeStyle = '#ffd166'; g.lineWidth = 5; g.setLineDash([14, 10]); g.beginPath();
+  if(c.ori === 'h'){ g.moveTo(0, c.pos*H); g.lineTo(W, c.pos*H); } else { g.moveTo(c.pos*W, 0); g.lineTo(c.pos*W, H); }
+  g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#ffd166'; g.font = 'bold 22px system-ui';
+  g.fillText('instappen ' + (c.ori === 'h' ? (c.dir > 0 ? '↓' : '↑') : (c.dir > 0 ? '→' : '←')), 10, 28);
+}
+$('camBtn').onclick = camOpen;
+$('camClose').onclick = camClose;
+$('camOri').onclick = () => { const c = camCfg(); c.ori = c.ori === 'h' ? 'v' : 'h'; CAM.tracks = []; save(); camLabels(); };
+$('camDir').onclick = () => { const c = camCfg(); c.dir = -c.dir; save(); camLabels(); };
+$('camPos').oninput = e => { camCfg().pos = e.target.value / 100; CAM.tracks = []; save(); };
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && CAM.stream) camClose(); });
 
 /* Vergrendelen tegen per ongeluk tikken */
 $('lockBtn').onclick = () => $('lock').classList.add('on');
