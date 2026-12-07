@@ -150,7 +150,7 @@
 
 <div id="cam">
   <div id="camTop">
-    <div class="cnt">Ingestapt <b id="camIn">0</b> · uit <span id="camOut">0</span></div>
+    <div class="cnt">In <b id="camIn">0</b> · uit <b id="camOut">0</b></div>
     <button id="camOri" title="Lijn draaien">⇄ lijn</button>
     <button id="camDir" title="Instaprichting">↓ in</button>
     <button id="camClose">✕</button>
@@ -400,6 +400,14 @@ function paxAdd(d){
   if(navigator.vibrate) navigator.vibrate(d > 0 ? 30 : [20, 40, 20]);
   clearTimeout(paxNotifyT); paxNotifyT = setTimeout(() => notify(false, true), 1500);   // melding niet bij elke tik
 }
+/* Uitstapper (camera aan één kant van de pont): optellen bij de laatst aangekomen overtocht */
+function paxOff(){
+  const x = S.crossings.at(-1);
+  if(x) x.pax = (x.pax || 0) + 1; else S.pax = (S.pax || 0) + 1;
+  save(); render();
+  if(navigator.vibrate) navigator.vibrate(30);
+  clearTimeout(paxNotifyT); paxNotifyT = setTimeout(() => notify(false, true), 1500);
+}
 $('paxPlus').onclick = () => paxAdd(1);
 $('paxMin').onclick = () => paxAdd(-1);
 $('undoBtn').onclick = () => {
@@ -455,7 +463,7 @@ async function camOpen(){
     }
     CAM.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:640}, height:{ideal:480}}, audio:false});
     const v = $('camVideo'); v.srcObject = CAM.stream; await v.play();
-    $('camStatus').textContent = S.running ? 'Telt mee: elke instapper gaat naar "Aan boord". Er wordt niets opgenomen of verstuurd.'
+    $('camStatus').textContent = S.running ? 'Telt mee: instappers → "Aan boord", uitstappers → de overtocht die net aankwam. Niets wordt opgenomen.'
                                            : 'Proefstand: start de dienst om mee te tellen. Er wordt niets opgenomen of verstuurd.';
     keepAwake(); camLoop();
   }catch(e){
@@ -505,8 +513,8 @@ function camTrack(dets, W, H){
     if(t.side === 0){ t.side = s; continue; }
     if(s !== t.side && !t.counted){
       t.counted = true;
-      if(s === c.dir){ CAM.nIn++; if(S.running) paxAdd(1); }   // over de lijn in de instaprichting
-      else CAM.nOut++;
+      if(s === c.dir){ CAM.nIn++; if(S.running) paxAdd(1); }   // instapper: hoort bij de komende overtocht
+      else { CAM.nOut++; if(S.running) paxOff(); }               // uitstapper: hoort bij de overtocht die net aankwam
     }
     t.side = s;
   }
