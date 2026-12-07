@@ -53,6 +53,13 @@
   li{display:flex;justify-content:space-between;gap:8px;padding:9px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:16px}
   li span:first-child{color:var(--dim)}
   li .src{font-size:12px;color:var(--dim)}
+  .paxCard{display:grid;grid-template-columns:1fr .8fr 1.5fr;gap:10px;align-items:end}
+  #paxDir{font-size:15px;line-height:1.35;white-space:nowrap}
+  .paxCard .val{font-size:26px}
+  #paxTot{font-size:40px;color:var(--water)}
+  .paxBtns{display:grid;grid-template-columns:3fr 1fr;gap:10px;margin-top:10px}
+  #paxPlus{background:var(--water);color:#04263a;font-size:24px;padding:22px 10px}
+  #paxMin{font-size:22px}
   .tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .tools button{flex:1;min-width:30%}
   #lock{position:fixed;inset:0;background:rgba(5,12,18,.55);display:none;align-items:flex-end;justify-content:center;
@@ -88,6 +95,15 @@
     <div><div class="lbl">Gem. vaartijd</div><div class="val" id="avg">–</div></div>
     <div><div class="lbl">Per uur</div><div class="val" id="rate">–</div></div>
   </div>
+  <div class="card wide paxCard">
+    <div><div class="lbl">Passagiers</div><div class="val" id="paxTot">0</div></div>
+    <div><div class="lbl">Aan boord</div><div class="val" id="paxNow">0</div></div>
+    <div><div class="lbl">Per richting</div><div class="val" id="paxDir">–</div></div>
+  </div>
+</div>
+<div class="paxBtns">
+  <button id="paxPlus" disabled>+1 passagier</button>
+  <button id="paxMin" disabled>−1</button>
 </div>
 
 <div class="btns">
@@ -132,7 +148,7 @@ const NEAR = 0.12;        // binnen 12 % van de lijn = echt aan de steiger (voor
 
 let S = load() || {};
 S = Object.assign({running:false, start:null, stop:null, crossings:[], A:null, B:null,
-  names:{A:'Schalkwijk', B:'Zuidwest'}, side:null, mode:'gps', hist:[]}, S);
+  names:{A:'Schalkwijk', B:'Zuidwest'}, side:null, mode:'gps', hist:[], pax:0}, S);
 let geoId = null, wake = null, lastFix = null, resetArmed = 0;
 let det = {cand:null, n:0, lastSideT:null}, still = [];
 
@@ -177,7 +193,9 @@ function stats(){
   const hrs = S.start ? (end - S.start)/3600000 : 0;
   return { n:c.length, toA:c.filter(x=>x.dir==='A').length, toB:c.filter(x=>x.dir==='B').length,
     last: d.at(-1), avg: d.length ? d.reduce((a,b)=>a+b,0)/d.length : null,
-    rate: hrs > 0.25 ? (c.length/hrs) : null };
+    rate: hrs > 0.25 ? (c.length/hrs) : null,
+    pax: c.reduce((a,x)=>a+(x.pax||0),0) + (S.pax||0),
+    paxA: c.filter(x=>x.dir==='A').reduce((a,x)=>a+(x.pax||0),0), paxB: c.filter(x=>x.dir==='B').reduce((a,x)=>a+(x.pax||0),0) };
 }
 function render(){
   const st = stats();
@@ -188,9 +206,12 @@ function render(){
   $('last').textContent = fmtDur(st.last);
   $('avg').textContent = fmtDur(st.avg);
   $('rate').textContent = st.rate ? st.rate.toFixed(1).replace('.', ',') : '–';
-  $('list').innerHTML = S.crossings.map((x,i) => `<li><span>${i+1}. ${clock(x.arr)} → ${S.names[x.dir]}</span>`+
+  $('paxTot').textContent = st.pax; $('paxNow').textContent = S.pax || 0;
+  $('paxDir').innerHTML = `→ ${S.names.B} ${st.paxB}<br>→ ${S.names.A} ${st.paxA}`;
+  $('paxPlus').disabled = $('paxMin').disabled = !S.running;
+  $('list').innerHTML = S.crossings.map((x,i) => `<li><span>${i+1}. ${clock(x.arr)} → ${S.names[x.dir]}${x.pax ? ` · <b style="color:var(--water)">${x.pax} pass.</b>` : ''}</span>`+
      `<span>${x.dep ? fmtDur(x.arr - x.dep) : '<span class="src">'+({watch:'horloge', manual:'handmatig', gps:'eerste'}[x.src])+'</span>'}</span></li>`).reverse().join('');
-  $('hist').innerHTML = S.hist.slice(-30).map(h => `<li><span>${day(h.start)} ${clock(h.start)}–${clock(h.stop)}</span><span>${h.n} ×</span></li>`).reverse().join('')
+  $('hist').innerHTML = S.hist.slice(-30).map(h => `<li><span>${day(h.start)} ${clock(h.start)}–${clock(h.stop)}</span><span>${h.n} ×${h.pax != null ? ` · ${h.pax} pass.` : ''}</span></li>`).reverse().join('')
      || '<li><span>nog geen</span><span></span></li>';
   const btn = $('startBtn');
   btn.textContent = S.running ? 'Stop dienst' : 'Start dienst';
@@ -269,7 +290,7 @@ function learn(p, t){
     S.B = m; S.Bn = 1; orderSides();
     const {zone} = zoneOf(m); S.side = zone === 'A' || zone === 'B' ? zone : null;
     // de eerste overtocht (die nodig was om te leren) telt ook mee
-    if(S.side) S.crossings.push({dir:S.side, dep:null, arr:still[0].t, src:'gps'});
+    if(S.side){ S.crossings.push({dir:S.side, dep:null, arr:still[0].t, src:'gps', pax:S.pax||0}); S.pax = 0; }
     still = []; save(); render(); notify();
     msg(`Beide steigers bekend (${Math.round(dist(S.A, S.B))} m uit elkaar). Vanaf nu wordt automatisch geteld.`);
   }
@@ -278,7 +299,7 @@ function learn(p, t){
 function arrive(zone, dep, arr, src){
   const prev = S.crossings.at(-1);
   if(src === 'gps' && prev && arr - prev.arr < MINCROSS){ S.side = zone; det.cand = null; det.n = 0; save(); return; }
-  S.crossings.push({dir:zone, dep: src === 'gps' ? dep : null, arr, src});
+  S.crossings.push({dir:zone, dep: src === 'gps' ? dep : null, arr, src, pax: S.pax || 0}); S.pax = 0;
   S.side = zone; det = {cand:null, n:0, lastSideT:arr, nearT:null, pending: src === 'gps' ? S.crossings.at(-1) : null};
   save(); render();
   if(navigator.vibrate) navigator.vibrate(150);
@@ -305,17 +326,17 @@ function manualPlus(src){
 }
 
 /* ---------- Melding (wordt gespiegeld naar de Galaxy Watch) ---------- */
-async function notify(final){
+async function notify(final, quiet){
   if(!('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
   const reg = await navigator.serviceWorker.ready;
   const st = stats(), lastC = S.crossings.at(-1);
-  const title = `${st.n} overtochten` + (lastC ? ` · laatst → ${S.names[lastC.dir]}` : '');
+  const title = `${st.n} overtochten · ${st.pax} pass.` + (S.pax ? ` (${S.pax} aan boord)` : '') + (lastC ? ` · laatst → ${S.names[lastC.dir]}` : '');
   const body = `→ ${S.names.B} ${st.toB} · → ${S.names.A} ${st.toA}` + (st.avg ? ` · gem. ${fmtDur(st.avg)}` : '');
   reg.showNotification(final ? 'Dienst klaar · ' + title : title, {
     body: final ? `${body} · ${fmtTotal(S.stop - S.start)}` : body,
-    tag: TAG, renotify: !final, silent: !!final, requireInteraction: !final,
+    tag: TAG, renotify: !final && !quiet, silent: !!final || !!quiet, requireInteraction: !final,
     icon: 'icon-192.png', badge: 'icon-192.png',
-    actions: final ? [] : [{action:'plus', title:'+1 overtocht'}]
+    actions: final ? [] : [{action:'pax', title:'+1 passagier'}, {action:'plus', title:'+1 overtocht'}]
   });
 }
 
@@ -327,13 +348,13 @@ document.addEventListener('visibilitychange', () => { if(document.visibilityStat
 $('startBtn').onclick = async () => {
   if(S.running){
     S.running = false; S.stop = Date.now();
-    S.hist.push({start:S.start, stop:S.stop, n:S.crossings.length}); S.hist = S.hist.slice(-100);
+    S.hist.push({start:S.start, stop:S.stop, n:S.crossings.length, pax:stats().pax}); S.hist = S.hist.slice(-100);
     save(); stopGps(); try{ wake && wake.release(); }catch(e){} wake = null;
     render(); notify(true); msg('Dienst gestopt.');
     return;
   }
   if('Notification' in window && Notification.permission === 'default'){ try{ await Notification.requestPermission(); }catch(e){} }
-  Object.assign(S, {running:true, start:Date.now(), stop:null, crossings:[], side:null});
+  Object.assign(S, {running:true, start:Date.now(), stop:null, crossings:[], side:null, pax:0});
   det = {cand:null, n:0, lastSideT:null}; still = []; save();
   if(S.mode === 'gps'){
     startGps();
@@ -342,9 +363,19 @@ $('startBtn').onclick = async () => {
   keepAwake(); render(); notify();
 };
 $('plusBtn').onclick = () => manualPlus('manual');
+/* Passagiers: tellen voor de eerstvolgende overtocht, bij aankomst daaraan gekoppeld */
+let paxNotifyT = null;
+function paxAdd(d){
+  if(!S.running) return;
+  S.pax = Math.max(0, (S.pax||0) + d); save(); render();
+  if(navigator.vibrate) navigator.vibrate(d > 0 ? 30 : [20, 40, 20]);
+  clearTimeout(paxNotifyT); paxNotifyT = setTimeout(() => notify(false, true), 1500);   // melding niet bij elke tik
+}
+$('paxPlus').onclick = () => paxAdd(1);
+$('paxMin').onclick = () => paxAdd(-1);
 $('undoBtn').onclick = () => {
   if(!S.crossings.length) return;
-  const x = S.crossings.pop(); S.side = x.dir === 'A' ? 'B' : 'A';
+  const x = S.crossings.pop(); S.side = x.dir === 'A' ? 'B' : 'A'; S.pax = (S.pax||0) + (x.pax||0);
   if(S.mode === 'gps') S.side = null;                       // gps bepaalt opnieuw waar we liggen
   save(); render(); notify(!S.running);
 };
@@ -365,8 +396,8 @@ $('resetBtn').onclick = () => {
 };
 $('swapBtn').onclick = () => { S.names = {A:S.names.B, B:S.names.A}; save(); render(); };
 $('csvBtn').onclick = async () => {
-  const rows = [['nr','aankomst','naar','vaartijd_s','bron']].concat(S.crossings.map((x,i) =>
-    [i+1, new Date(x.arr).toLocaleString('nl-NL'), S.names[x.dir], x.dep ? Math.round((x.arr-x.dep)/1000) : '', x.src]));
+  const rows = [['nr','aankomst','naar','vaartijd_s','bron','passagiers']].concat(S.crossings.map((x,i) =>
+    [i+1, new Date(x.arr).toLocaleString('nl-NL'), S.names[x.dir], x.dep ? Math.round((x.arr-x.dep)/1000) : '', x.src, x.pax||0]));
   const csv = rows.map(r => r.join(';')).join('\n');
   const name = `pont-${S.start ? new Date(S.start).toISOString().slice(0,10) : 'dienst'}.csv`;
   const file = new File([csv], name, {type:'text/csv'});
@@ -394,6 +425,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js');
   navigator.serviceWorker.addEventListener('message', e => {
     if(e.data && e.data.type === 'pontcmd' && e.data.cmd === 'plus') manualPlus('watch');
+    if(e.data && e.data.type === 'pontcmd' && e.data.cmd === 'pax'){ paxAdd(1); notify(false, true); }
   });
 }
 
