@@ -161,6 +161,9 @@
     <label id="camPosBox">Plaats van de tellijn<input type="range" id="camPos" min="10" max="90" value="50"></label>
     <div id="camCrewBox" style="display:none;align-items:center;gap:10px;justify-content:center;font-size:15px">Bemanning in beeld
       <button id="crewMin" style="padding:8px 14px">−</button><b id="crewN" style="font-size:20px;color:var(--txt)">1</b><button id="crewPlus" style="padding:8px 14px">+</button></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span>Camera</span>
+      <select id="camSel" style="flex:1;font:inherit;font-size:14px;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px"></select>
+      <button id="camRefresh" style="padding:6px 10px;font-size:14px">↻</button></div>
     <div id="camStatus">Er wordt niets opgenomen of verstuurd — de herkenning gebeurt op deze telefoon.</div>
   </div>
 </div>
@@ -465,7 +468,12 @@ async function camOpen(){
       if(!window.cocoSsd) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
       CAM.model = await cocoSsd.load({base:'lite_mobilenet_v2'});
     }
-    CAM.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:640}, height:{ideal:480}}, audio:false});
+    const vid = {width:{ideal:640}, height:{ideal:480}};
+    if(camCfg().devId) vid.deviceId = {exact: camCfg().devId}; else vid.facingMode = 'environment';
+    try{ CAM.stream = await navigator.mediaDevices.getUserMedia({video:vid, audio:false}); }
+    catch(err){ if(!camCfg().devId) throw err; camCfg().devId = null; save();     // gekozen camera weg (bv. losgekoppeld)
+      CAM.stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:640}, height:{ideal:480}}, audio:false}); }
+    camList();
     const v = $('camVideo'); v.srcObject = CAM.stream; await v.play();
     $('camStatus').textContent = camCfg().mode === 'dek' ? 'Dekstand: telt tijdens het varen hoeveel mensen er op het dek staan. Niets wordt opgenomen.'
       : S.running ? 'Telt mee: instappers → "Aan boord", uitstappers → de overtocht die net aankwam. Niets wordt opgenomen.'
@@ -475,6 +483,20 @@ async function camOpen(){
     $('camStatus').textContent = e && e.name === 'NotAllowedError' ? 'Geen toegang tot de camera — sta de camera toe voor deze app.'
                                : 'Camera of herkenning kon niet starten (internet nodig bij eerste keer).';
   }
+}
+/* Externe camera (bv. DJI Osmo Pocket 3 in webcamstand via USB-C) kiezen */
+async function camList(){
+  try{
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const cur = CAM.stream && CAM.stream.getVideoTracks()[0] ? CAM.stream.getVideoTracks()[0].getSettings().deviceId : camCfg().devId;
+    $('camSel').innerHTML = devs.map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? 'selected' : ''}>${d.label || 'Camera ' + (i + 1)}</option>`).join('');
+  }catch(e){}
+}
+async function camSwitch(id){
+  camCfg().devId = id; save();
+  cancelAnimationFrame(CAM.raf); CAM.raf = 0;
+  if(CAM.stream){ CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null; }
+  CAM.tracks = []; await camOpen();
 }
 function camClose(){
   cancelAnimationFrame(CAM.raf); CAM.raf = 0;
@@ -564,6 +586,9 @@ function camDraw(cv, dets){
   g.fillText('instappen ' + (c.ori === 'h' ? (c.dir > 0 ? '↓' : '↑') : (c.dir > 0 ? '→' : '←')), 10, 28);
 }
 $('camBtn').onclick = camOpen;
+$('camSel').onchange = e => camSwitch(e.target.value);
+$('camRefresh').onclick = camList;
+if(navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { if(CAM.stream) camList(); });
 $('camClose').onclick = camClose;
 $('camMode').onclick = () => { const c = camCfg(); c.mode = c.mode === 'dek' ? 'lijn' : 'dek'; CAM.tracks = []; CAM.samples = []; save(); camLabels(); };
 $('crewMin').onclick = () => { const c = camCfg(); c.crew = Math.max(0, c.crew - 1); save(); camLabels(); };
