@@ -176,7 +176,7 @@ function buildCourse(els){
   greens = els.filter(e => e.tags && e.tags.golf === 'green' && e.geometry).map(e => ({ring: ring(e.geometry)}));
   greens.forEach(g => g.c = centroid(g.ring));
   const courses = els.filter(e => e.tags && e.tags.leisure === 'golf_course').map(e => ({
-    name: e.tags.name || 'Baan',
+    name: e.tags.name || 'Baan zonder naam',
     rings: e.type === 'way' ? [ring(e.geometry)] : joinRings((e.members || []).filter(mb => mb.type === 'way' && mb.role !== 'inner' && mb.geometry).map(mb => ring(mb.geometry)))
   }));
   allHoles = els.filter(e => e.tags && e.tags.golf === 'hole' && e.geometry && e.geometry.length >= 2).map(e => {
