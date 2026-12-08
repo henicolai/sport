@@ -34,7 +34,8 @@
   button{font:inherit;border:0;border-radius:12px;padding:12px 10px;font-size:16px;font-weight:650;color:var(--txt);background:var(--line)}
   button:active{transform:scale(.98)}
   button.on{background:var(--acc);color:#10260a}
-  .btns{display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:6px}
+  .btns{display:grid;grid-template-columns:2fr .8fr 1.2fr;gap:6px;margin-top:6px}
+  #bigBtn{background:var(--acc);color:#10260a}
   #markBtn{background:var(--warn);color:#3a2a00;font-size:18px}
   #shotInfo{margin-top:6px;font-size:15px;color:var(--dim);min-height:20px;text-align:center}
   #shotInfo b{color:var(--txt);font-size:18px}
@@ -94,7 +95,8 @@
 
 <div class="btns">
   <button id="markBtn">📍 Bal hier</button>
-  <button id="satBtn" class="on">🛰️ Satelliet</button>
+  <button id="satBtn" class="on">🛰️</button>
+  <button id="bigBtn">⤢ Groot</button>
 </div>
 <div id="shotInfo">Tik op 📍 waar je bal ligt, sla, loop naar je bal en tik opnieuw: dan zie je je slaglengte.</div>
 
@@ -114,7 +116,6 @@
   </div>
 </div>
 <div class="tools">
-  <button id="bigBtn">⤢ Grote kaart</button>
   <button id="followBtn" class="on">◎ Volgen</button>
   <button id="greenBtn">🚩 Green hier</button>
   <button id="clearPt">✕ Meetpunt weg</button>
