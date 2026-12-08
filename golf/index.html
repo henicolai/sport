@@ -45,6 +45,10 @@
   #scoreCard{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
   .scrow{display:flex;align-items:center;gap:12px;margin-top:4px}
   .scrow button{font-size:22px;padding:10px 16px}
+  #puttBtn{display:none;background:#fff;color:#10260a;font-size:20px;padding:12px 14px}
+  body.ongreen #puttBtn{display:inline-block}
+  body.ongreen #sPlus{display:none}
+  #puttInfo{font-size:12px;color:var(--dim);margin-top:2px;min-height:14px}
   #sPlus{background:var(--acc);color:#10260a;font-size:22px;padding:12px 20px}
   #sNow{font-size:42px;font-weight:800;min-width:40px;text-align:center;font-variant-numeric:tabular-nums}
   .sc2{text-align:right}
@@ -115,7 +119,8 @@
 <div id="shotInfo">Tik op 📍 waar je bal ligt, sla, loop naar je bal en tik opnieuw: dan zie je je slaglengte.</div>
 <div class="card" id="scoreCard">
   <div class="sc"><div class="lbl">Slagen deze hole</div>
-    <div class="scrow"><button id="sMin">−</button><b id="sNow">0</b><button id="sPlus">＋1</button></div></div>
+    <div class="scrow"><button id="sMin">−</button><b id="sNow">0</b><button id="sPlus">＋1</button><button id="puttBtn">＋ putt</button></div>
+    <div id="puttInfo"></div></div>
   <div class="sc2"><div class="lbl">Par <button id="parBtn" class="parb">–</button></div>
     <div class="lbl" style="margin-top:6px">Ronde</div><div id="sTot">0</div></div>
 </div>
@@ -151,7 +156,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'golfmeter-v1';
 const HOME = [52.4289, 4.6962];          // Golfbaan Spaarnwoude, als je nog niet op de baan bent
 const CKEY = 'golfmeter-baan';
-let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}}, load() || {});
+let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}}, load() || {});
 let allHoles = [];
 let pos = null, acc = null, follow = true, holes = [], greens = [], ptMarker = null;
 
@@ -289,19 +294,23 @@ function greenOf(h){
 function parOf(h){ const k = h ? h.course + '#' + h.ref : 'hole' + S.hole; return S.par[k] || (h && h.par ? +h.par : null); }
 function renderScore(){
   const k = key(), n = S.score[k] || 0, par = parOf(cur());
-  $('sNow').textContent = n; $('mStroke').textContent = `Slag ${n} ＋`;
+  const pt = S.putts[k] || 0, green = document.body.classList.contains('ongreen');
+  $('sNow').textContent = n; $('mStroke').textContent = green ? `Putt ＋ (${n})` : `Slag ${n} ＋`;
+  $('puttInfo').textContent = pt ? `waarvan ${pt} putt${pt > 1 ? 's' : ''}` : (green ? 'op de green: tik per putt' : '');
   $('parBtn').textContent = par || '–';
   const played = holes.map((h, i) => ({h, i, k: h.course + '#' + h.ref})).filter(x => S.score[x.k]);
   const tot = played.reduce((a, x) => a + S.score[x.k], 0);
   const withPar = played.filter(x => parOf(x.h));
   const diff = withPar.reduce((a, x) => a + S.score[x.k] - parOf(x.h), 0);
   $('sTot').innerHTML = tot + (withPar.length ? ` <small class="${diff > 0 ? 'over' : 'under'}">(${diff > 0 ? '+' : ''}${diff === 0 ? 'E' : diff})</small>` : '');
-  $('card').innerHTML = played.length ? '<tr><th>Hole</th><th>Par</th><th>Slagen</th><th>±</th></tr>' + played.map(x => {
+  $('card').innerHTML = played.length ? '<tr><th>Hole</th><th>Par</th><th>Slagen</th><th>Putts</th><th>±</th></tr>' + played.map(x => {
     const p = parOf(x.h), d = p ? S.score[x.k] - p : null;
-    return `<tr><td class="${x.i === S.hole ? 'cur' : ''}">${x.h.ref}</td><td>${p || '–'}</td><td><b>${S.score[x.k]}</b></td><td class="${d > 0 ? 'over' : d < 0 ? 'under' : ''}">${d == null ? '' : d > 0 ? '+' + d : d === 0 ? '0' : d}</td></tr>`;
+    return `<tr><td class="${x.i === S.hole ? 'cur' : ''}">${x.h.ref}</td><td>${p || '–'}</td><td><b>${S.score[x.k]}</b></td><td>${S.putts[x.k] || ''}</td><td class="${d > 0 ? 'over' : d < 0 ? 'under' : ''}">${d == null ? '' : d > 0 ? '+' + d : d === 0 ? '0' : d}</td></tr>`;
   }).join('') : '';
 }
-function stroke(d){ const k = key(); S.score[k] = Math.max(0, (S.score[k] || 0) + d); if(!S.score[k]) delete S.score[k]; save(); renderScore(); if(navigator.vibrate) navigator.vibrate(d > 0 ? 40 : [20, 40, 20]); }
+function putt(){ const k = key(); S.putts[k] = (S.putts[k] || 0) + 1; S.mark = null; stroke(1); }
+function stroke(d){ const k = key();
+  if(d < 0 && S.putts[k] && document.body.classList.contains('ongreen')) S.putts[k]--; S.score[k] = Math.max(0, (S.score[k] || 0) + d); if(!S.score[k]) delete S.score[k]; save(); renderScore(); if(navigator.vibrate) navigator.vibrate(d > 0 ? 40 : [20, 40, 20]); }
 function showHole(){
   const h = cur();
   $('holeNr').textContent = h ? `Hole ${h.ref}` : `Hole ${S.hole + 1}`;
@@ -347,6 +356,8 @@ function update(){
   const g = greenOf(cur());
   if(!pos || !g){ ['dMid','dFront','dBack'].forEach(id => $(id).innerHTML = (id === 'dMid' ? '–<small> m</small>' : '–<small> m</small>')); toGreen.setLatLngs([]); return; }
   const d = dist(pos, g.c), [f, b] = frontBack(pos, g);
+  const on = g.ring ? (inRing(pos, g.ring) || (f != null && f < 3)) : d < 15;          // op (of vlak bij) de green
+  if(on !== document.body.classList.contains('ongreen')){ document.body.classList.toggle('ongreen', on); renderScore(); }
   $('dMid').innerHTML = m(d) + '<small> m</small>';
   $('dFront').innerHTML = m(f) + '<small> m</small>';
   $('dBack').innerHTML = m(b) + '<small> m</small>';
@@ -392,8 +403,9 @@ $('markBtn').onclick = () => {
   if(acc > 15) msg(`Gps nog onnauwkeurig (± ${Math.round(acc)} m) — de meting kan wat afwijken.`);
   if(S.mark){
     const d = dist(S.mark, pos);
-    if(d > 3){ (S.shots[key()] = S.shots[key()] || []).push({a:S.mark, b:pos, d, t:Date.now()}); $('shotInfo').innerHTML = `Slag: <b>${Math.round(d)} m</b> — nieuwe plek gemarkeerd`; }
-  } else $('shotInfo').textContent = 'Bal gemarkeerd. Sla, loop naar je bal en tik opnieuw op 📍.';
+    if(d > 3){ (S.shots[key()] = S.shots[key()] || []).push({a:S.mark, b:pos, d, t:Date.now()}); stroke(1);
+      $('shotInfo').innerHTML = `Slag ${S.score[key()]}: <b>${Math.round(d)} m</b> — geteld`; }
+  } else $('shotInfo').textContent = 'Startplek gemarkeerd. Sla, loop naar je bal en tik opnieuw op 📍 — dan telt de slag vanzelf.';
   S.mark = pos.slice(); save(); drawShots();
   if(navigator.vibrate) navigator.vibrate(60);
 };
@@ -404,11 +416,12 @@ $('greenBtn').onclick = () => {
 let newArmed = 0;
 $('newRound').onclick = () => {
   if(Object.keys(S.score).length && Date.now() - newArmed > 3000){ newArmed = Date.now(); msg('Tik nogmaals op Nieuwe ronde om de scorekaart te wissen.'); return; }
-  S.shots = {}; S.score = {}; S.mark = null; S.hole = 0; save(); showHole(); $('shotInfo').textContent = 'Nieuwe ronde.'; msg('');
+  S.shots = {}; S.score = {}; S.putts = {}; S.mark = null; S.hole = 0; save(); showHole(); $('shotInfo').textContent = 'Nieuwe ronde.'; msg('');
 };
 $('sPlus').onclick = () => stroke(1);
 $('sMin').onclick = () => stroke(-1);
-$('mStroke').onclick = () => stroke(1);
+$('mStroke').onclick = () => document.body.classList.contains('ongreen') ? putt() : stroke(1);
+$('puttBtn').onclick = putt;
 $('parBtn').onclick = () => { const k = key(), p = parOf(cur()); S.par[k] = p === 3 ? 4 : p === 4 ? 5 : 3; save(); showHole(); };
 $('prevBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole - 1 + holes.length) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
 $('nextBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole + 1) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
