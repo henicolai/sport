@@ -41,6 +41,25 @@
   .tools{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
   .tools button{font-size:14px;padding:9px 8px}
   #map{height:52vh;min-height:260px;border-radius:16px;margin-top:6px;border:1px solid var(--line);background:#1b2a20;contain:paint;isolation:isolate}
+  #mapWrap{position:relative}
+  #mini{display:none}
+  body.big #mapWrap{position:fixed;inset:0;z-index:1500;background:var(--bg)}
+  body.big #map{position:absolute !important;left:0;right:0;bottom:0;top:var(--barH,0px);height:auto;min-height:0;border-radius:0;margin:0;border:0}
+  body.big #mini{display:block;position:absolute;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 6px);z-index:1600;
+     background:rgba(13,31,20,.92);border:1px solid var(--line);border-radius:14px;padding:6px 8px}
+  .mrow{display:flex;align-items:center;gap:6px;margin:3px 0}
+  .mrow button{padding:10px 12px;font-size:18px}
+  .mrow button.on{background:var(--acc);color:#10260a}
+  #mMark{flex:1;background:var(--warn);color:#3a2a00}
+  .mhole{flex:1;text-align:center;line-height:1.1}
+  .mhole b{font-size:20px;display:block}
+  .mhole span{font-size:12px;color:var(--dim)}
+  .mdist b{font-size:46px;color:var(--acc);font-weight:800;font-variant-numeric:tabular-nums}
+  .mdist small{color:var(--dim);font-size:16px}
+  .mfb{flex:1;text-align:right;font-size:15px;color:var(--dim)}
+  .mfb b{color:var(--txt);font-size:20px;font-variant-numeric:tabular-nums}
+  #mShot{font-size:13px;color:var(--dim);text-align:center}
+  #mShot b{color:var(--txt)}
   #msg{min-height:18px;font-size:13px;color:var(--dim);margin-top:6px;text-align:center}
   .me{pointer-events:none}
   .me b{position:absolute;left:11px;top:11px;width:18px;height:18px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5);box-sizing:border-box}
@@ -79,8 +98,23 @@
 </div>
 <div id="shotInfo">Tik op 📍 waar je bal ligt, sla, loop naar je bal en tik opnieuw: dan zie je je slaglengte.</div>
 
-<div id="map"></div>
+<div id="mapWrap"><div id="map"></div>
+  <div id="mini">
+    <div class="mrow">
+      <button id="mPrev">◀</button>
+      <div class="mhole"><b id="mHole">–</b><span id="mSub"></span></div>
+      <button id="mNext">▶</button>
+    </div>
+    <div class="mrow">
+      <div class="mdist"><b id="mMid">–</b><small> m</small></div>
+      <div class="mfb">voor <b id="mFront">–</b> · achter <b id="mBack">–</b></div>
+    </div>
+    <div class="mrow"><button id="mMark">📍 Bal hier</button><button id="mSat">🛰️</button><button id="mFollow">◎</button><button id="mClose">✕</button></div>
+    <div id="mShot"></div>
+  </div>
+</div>
 <div class="tools">
+  <button id="bigBtn">⤢ Grote kaart</button>
   <button id="followBtn" class="on">◎ Volgen</button>
   <button id="greenBtn">🚩 Green hier</button>
   <button id="clearPt">✕ Meetpunt weg</button>
@@ -256,6 +290,19 @@ function frontBack(p, g){
   }
   return ts.length ? [Math.min(...ts), Math.max(...ts)] : [null, null];
 }
+function syncMini(){
+  $('mHole').textContent = $('holeNr').textContent; $('mSub').textContent = $('holeSub').textContent;
+  $('mMid').textContent = $('dMid').textContent.replace(/\s*m$/, '');
+  $('mFront').textContent = $('dFront').textContent.replace(/\s*m$/, ''); $('mBack').textContent = $('dBack').textContent.replace(/\s*m$/, '');
+  $('mShot').innerHTML = $('shotInfo').innerHTML;
+  $('mSat').classList.toggle('on', S.sat); $('mFollow').classList.toggle('on', follow);
+}
+function fitMap(){
+  if(document.body.classList.contains('big')) document.documentElement.style.setProperty('--barH', ($('mini').offsetHeight + $('mini').offsetTop + 6) + 'px');
+  map.invalidateSize({pan:false}); fitHole();
+}
+function setBig(b){ document.body.classList.toggle('big', b); syncMini(); setTimeout(fitMap, 80); }
+window.addEventListener('resize', () => setTimeout(fitMap, 100));
 function update(){
   const g = greenOf(cur());
   if(!pos || !g){ ['dMid','dFront','dBack'].forEach(id => $(id).innerHTML = (id === 'dMid' ? '–<small> m</small>' : '–<small> m</small>')); toGreen.setLatLngs([]); return; }
@@ -266,6 +313,7 @@ function update(){
   toGreen.setLatLngs(d < 700 ? [pos, g.c] : []);
   if(S.mark){ $('shotInfo').innerHTML = `Bal gemarkeerd · nu <b>${m(dist(S.mark, pos))} m</b> van die plek`; }
   if(ptMarker) measurePt(ptMarker.getLatLng());
+  syncMini();
 }
 function fitHole(){
   if(!follow) return;
@@ -317,6 +365,13 @@ $('newRound').onclick = () => { S.shots = {}; S.mark = null; S.hole = 0; save();
 $('prevBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole - 1 + holes.length) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
 $('nextBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole + 1) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
 $('satBtn').onclick = () => setSat(!S.sat);
+$('bigBtn').onclick = () => setBig(true);
+$('mClose').onclick = () => setBig(false);
+$('mPrev').onclick = () => $('prevBtn').onclick();
+$('mNext').onclick = () => $('nextBtn').onclick();
+$('mMark').onclick = () => { $('markBtn').onclick(); syncMini(); };
+$('mSat').onclick = () => { setSat(!S.sat); syncMini(); };
+$('mFollow').onclick = () => { setFollow(!follow); syncMini(); };
 $('courseSel').onchange = e => { S.course = e.target.value; S.hole = 0; S.mark = null; save(); pickCourse(); msg(`${holes.length} holes — ${S.course}.`); setFollow(true); showHole(); };
 $('followBtn').onclick = () => setFollow(!follow);
 
