@@ -1,5 +1,5 @@
 {
-  "id": "/schaatsrondjes/pont/",
+  "id": "/sport/pont/",
   "name": "Pontteller",
   "short_name": "Pontteller",
   "description": "Telt automatisch de overtochten van de pont met gps, met vaartijden per dienst",
@@ -11,7 +11,17 @@
   "theme_color": "#0a1a24",
   "lang": "nl",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
