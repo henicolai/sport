@@ -189,7 +189,11 @@ function buildCourse(els){
     if(best) c.name = best.name;
   });
   allHoles = els.filter(e => e.tags && e.tags.golf === 'hole' && e.geometry && e.geometry.length >= 2).map(e => {
-    const line = ring(e.geometry), tee = line[0], end = line.at(-1);
+    let line = ring(e.geometry);
+    /* Sommige holes zijn in de kaart van green naar tee getekend: het uiteinde dichtst bij een green is de green */
+    const gd = p => greens.length ? Math.min(...greens.map(x => Math.min(dist(p, x.c), ...x.ring.map(q => dist(p, q))))) : Infinity;
+    if(gd(line[0]) + 5 < gd(line.at(-1))) line = line.slice().reverse();
+    const tee = line[0], end = line.at(-1);
     let g = null, bd = 70; greens.forEach(x => { const d = Math.min(dist(end, x.c), ...x.ring.map(p => dist(end, p))); if(d < bd){ bd = d; g = x; } });
     const course = courses.find(c => c.rings.some(r => r.length > 2 && inRing(tee, r)));
     return {ref: e.tags.ref || '?', par: e.tags.par, hcp: e.tags.handicap, name: e.tags.name, course: course ? course.name : '', line, tee, end, green: g};
