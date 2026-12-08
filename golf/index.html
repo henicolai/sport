@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1f14">
+<title>Golfmeter</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#0d1f14;--card:#14301f;--line:#24503a;--txt:#eef7f0;--dim:#93b8a0;--acc:#9be15d;--flag:#ff4d4d;--warn:#ffd166}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px);user-select:none}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  h1{font-size:18px;margin:0;font-weight:650}
+  h1 a{color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:6px}
+  #gps{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+  #gps i{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+  .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
+  #holeBar{display:flex;align-items:center;gap:6px}
+  #holeBar button{font-size:22px;padding:10px 16px}
+  #holeInfo{flex:1;text-align:center;line-height:1.15}
+  #holeNr{font-size:24px;font-weight:800}
+  #holeSub{font-size:13px;color:var(--dim)}
+  #distCard{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+  #dMid{font-size:clamp(56px,20vw,84px);font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1}
+  #dMid small{font-size:22px;color:var(--dim);font-weight:500}
+  .fb{text-align:right;display:flex;flex-direction:column;gap:6px}
+  .fb .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .fb .v small{font-size:13px;color:var(--dim)}
+  button{font:inherit;border:0;border-radius:12px;padding:12px 10px;font-size:16px;font-weight:650;color:var(--txt);background:var(--line)}
+  button:active{transform:scale(.98)}
+  button.on{background:var(--acc);color:#10260a}
+  .btns{display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:6px}
+  #markBtn{background:var(--warn);color:#3a2a00;font-size:18px}
+  #shotInfo{margin-top:6px;font-size:15px;color:var(--dim);min-height:20px;text-align:center}
+  #shotInfo b{color:var(--txt);font-size:18px}
+  .tools{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .tools button{font-size:14px;padding:9px 8px}
+  #map{height:52vh;min-height:260px;border-radius:16px;margin-top:6px;border:1px solid var(--line);background:#1b2a20;contain:paint;isolation:isolate}
+  #msg{min-height:18px;font-size:13px;color:var(--dim);margin-top:6px;text-align:center}
+  .me{pointer-events:none}
+  .me b{position:absolute;left:11px;top:11px;width:18px;height:18px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5);box-sizing:border-box}
+  .lab{background:rgba(13,31,20,.9);color:#fff;border:0;border-radius:8px;padding:3px 7px;font-weight:700;font-size:14px;box-shadow:none}
+  .lab:before{display:none}
+  .flag{font-size:26px;line-height:26px;text-align:center}
+  #list{list-style:none;margin:6px 0 0;padding:0;font-size:14px}
+  #list li{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line)}
+  .leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛳ Golfmeter <a href="../fiets/">🚲</a></h1>
+  <div id="gps"><i></i><span>gps uit</span></div>
+</header>
+
+<div class="card" id="holeBar">
+  <button id="prevBtn">◀</button>
+  <div id="holeInfo"><div id="holeNr">Hole –</div><div id="holeSub">baan laden…</div></div>
+  <button id="nextBtn">▶</button>
+</div>
+
+<div class="card" id="distCard">
+  <div><div class="lbl">Tot midden green</div><div id="dMid">–<small> m</small></div></div>
+  <div class="fb">
+    <div><div class="lbl">Voorkant</div><div class="v" id="dFront">–<small> m</small></div></div>
+    <div><div class="lbl">Achterkant</div><div class="v" id="dBack">–<small> m</small></div></div>
+  </div>
+</div>
+
+<div class="btns">
+  <button id="markBtn">📍 Bal hier</button>
+  <button id="satBtn" class="on">🛰️ Satelliet</button>
+</div>
+<div id="shotInfo">Tik op 📍 waar je bal ligt, sla, loop naar je bal en tik opnieuw: dan zie je je slaglengte.</div>
+
+<div id="map"></div>
+<div class="tools">
+  <button id="followBtn" class="on">◎ Volgen</button>
+  <button id="greenBtn">🚩 Green hier</button>
+  <button id="clearPt">✕ Meetpunt weg</button>
+  <button id="newRound">↺ Nieuwe ronde</button>
+</div>
+<div id="msg"></div>
+<ol id="list"></ol>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'golfmeter-v1';
+const HOME = [52.4195, 4.6969];          // Golfbaan Spaarnwoude (ongeveer), als je nog niet op de baan bent
+let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null}, load() || {});
+let pos = null, acc = null, follow = true, holes = [], greens = [], ptMarker = null;
+
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY)); }catch(e){ return null; } }
+function msg(t){ $('msg').textContent = t || ''; }
+function dist(a, b){ const R=6371000, r=Math.PI/180, dLat=(b[0]-a[0])*r, dLon=(b[1]-a[1])*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLon/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+const m = d => d == null || !isFinite(d) ? '–' : Math.round(d);
+
+/* ---------- Kaart ---------- */
+const map = L.map('map', {zoomControl:false}).setView(HOME, 16);
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'});
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Luchtfoto © Esri'});
+const greenLayer = L.layerGroup().addTo(map), holeLayer = L.layerGroup().addTo(map), shotLayer = L.layerGroup().addTo(map);
+const toGreen = L.polyline([], {color:'#fff', weight:3, dashArray:'6 8'}).addTo(map);
+const me = L.marker(HOME, {icon:L.divIcon({className:'me', html:'<b></b>', iconSize:[40,40], iconAnchor:[20,20]}), zIndexOffset:1000, interactive:false});
+const flag = L.marker(HOME, {icon:L.divIcon({className:'flag', html:'⛳', iconSize:[26,26], iconAnchor:[6,24]}), interactive:false});
+function setSat(on){ S.sat = on; if(on){ map.removeLayer(osm); sat.addTo(map); } else { map.removeLayer(sat); osm.addTo(map); } $('satBtn').classList.toggle('on', on); save(); }
+function setFollow(f){ follow = f; $('followBtn').classList.toggle('on', f); if(f) fitHole(); }
+map.on('dragstart', () => setFollow(false));
+
+/* ---------- Baangegevens uit OpenStreetMap ---------- */
+async function overpass(q){
+  const servers = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+                   'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+  try{
+    return await Promise.any(servers.map(u => fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), signal:ctl.signal})
+      .then(r => { if(!r.ok) throw 0; return r.json(); }).then(j => { if(!j.elements) throw 0; return j.elements; })));
+  } finally { ctl.abort(); clearTimeout(tm); }
+}
+function centroid(ring){ const r = ring.length > 2 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1] ? ring.slice(0, -1) : ring;
+  let x=0, y=0; r.forEach(p => { x += p[0]; y += p[1]; }); return [x/r.length, y/r.length]; }
+function inRing(p, ring){ let ins = false; for(let i=0, j=ring.length-1; i<ring.length; j=i++){
+  const a = ring[i], b = ring[j]; if(((a[1] > p[1]) !== (b[1] > p[1])) && (p[0] < (b[0]-a[0]) * (p[1]-a[1]) / (b[1]-a[1]) + a[0])) ins = !ins; } return ins; }
+async function loadCourse(center){
+  msg('Baan laden uit OpenStreetMap…');
+  const q = `[out:json][timeout:25];(way["golf"="hole"](around:3000,${center[0]},${center[1]});way["golf"="green"](around:3000,${center[0]},${center[1]});
+    way["leisure"="golf_course"](around:3000,${center[0]},${center[1]});relation["leisure"="golf_course"](around:3000,${center[0]},${center[1]}););out geom;`;
+  let els;
+  try{ els = await overpass(q); }catch(e){ msg('Baan laden mislukt — geen internet? Probeer het later opnieuw.'); return; }
+  const ring = g => (g || []).map(p => [p.lat, p.lon]);
+  greens = els.filter(e => e.tags && e.tags.golf === 'green' && e.geometry).map(e => ({ring: ring(e.geometry)}));
+  greens.forEach(g => g.c = centroid(g.ring));
+  const courses = els.filter(e => e.tags && e.tags.leisure === 'golf_course').map(e => ({
+    name: e.tags.name || 'Baan',
+    rings: e.type === 'way' ? [ring(e.geometry)] : (e.members || []).filter(mb => mb.role !== 'inner' && mb.geometry).map(mb => ring(mb.geometry))
+  }));
+  holes = els.filter(e => e.tags && e.tags.golf === 'hole' && e.geometry && e.geometry.length >= 2).map(e => {
+    const line = ring(e.geometry), tee = line[0], end = line.at(-1);
+    let g = null, bd = 70; greens.forEach(x => { const d = Math.min(dist(end, x.c), ...x.ring.map(p => dist(end, p))); if(d < bd){ bd = d; g = x; } });
+    const course = courses.find(c => c.rings.some(r => r.length > 2 && inRing(tee, r)));
+    return {ref: e.tags.ref || '?', par: e.tags.par, hcp: e.tags.handicap, name: e.tags.name, course: course ? course.name : '', line, tee, end, green: g};
+  });
+  holes.sort((a, b) => (a.course || '').localeCompare(b.course || '') || (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
+  if(!holes.length){ msg('Geen holes gevonden in OpenStreetMap. Zet per hole zelf de green vast met 🚩 Green hier.'); }
+  else msg(`${holes.length} holes geladen${new Set(holes.map(h => h.course)).size > 1 ? ' (meerdere banen)' : ''}.`);
+  if(S.hole >= holes.length) S.hole = 0;
+  drawCourse(); showHole();
+}
+function drawCourse(){
+  greenLayer.clearLayers();
+  greens.forEach(g => L.polygon(g.ring, {color:'#9be15d', weight:2, fillOpacity:.15, interactive:false}).addTo(greenLayer));
+}
+
+/* ---------- Hole en afstanden ---------- */
+function cur(){ return holes[S.hole] || null; }
+function greenOf(h){
+  const key = h ? (h.course + '#' + h.ref) : 'hole' + S.hole;
+  if(S.myGreens[key]) return {c: S.myGreens[key], ring: null, own: true};
+  if(h && h.green) return h.green;
+  if(h) return {c: h.end, ring: null};
+  return null;
+}
+function showHole(){
+  const h = cur();
+  $('holeNr').textContent = h ? `Hole ${h.ref}` : `Hole ${S.hole + 1}`;
+  const len = h ? Math.round(h.line.reduce((s, p, i) => i ? s + dist(h.line[i-1], p) : 0, 0)) : null;
+  $('holeSub').textContent = h ? [h.par ? 'par ' + h.par : '', len ? len + ' m' : '', h.hcp ? 'hcp ' + h.hcp : '', h.course].filter(Boolean).join(' · ') : 'eigen green';
+  holeLayer.clearLayers();
+  if(h) L.polyline(h.line, {color:'#ffd166', weight:2, opacity:.7, dashArray:'2 6', interactive:false}).addTo(holeLayer);
+  const g = greenOf(h);
+  if(g){ flag.setLatLng(g.c).addTo(map); } else map.removeLayer(flag);
+  drawShots(); update(); fitHole();
+}
+/* Voor- en achterkant: snijpunten van de lijn speler→midden met de rand van de green */
+function frontBack(p, g){
+  if(!g || !g.ring) return [null, null];
+  const kx = Math.cos(p[0]*Math.PI/180) * 111320, ky = 110540;
+  const P = [0, 0], C = [(g.c[1]-p[1])*kx, (g.c[0]-p[0])*ky], D = [C[0]-P[0], C[1]-P[1]], dl = Math.hypot(D[0], D[1]);
+  if(!dl) return [null, null];
+  const ts = [];
+  for(let i=0; i<g.ring.length-1; i++){
+    const A = [(g.ring[i][1]-p[1])*kx, (g.ring[i][0]-p[0])*ky], B = [(g.ring[i+1][1]-p[1])*kx, (g.ring[i+1][0]-p[0])*ky];
+    const E = [B[0]-A[0], B[1]-A[1]], den = D[0]*E[1] - D[1]*E[0];
+    if(Math.abs(den) < 1e-9) continue;
+    const t = (A[0]*E[1] - A[1]*E[0]) / den, u = (A[0]*D[1] - A[1]*D[0]) / den;
+    if(u >= 0 && u <= 1 && t > 0) ts.push(t * dl);
+  }
+  return ts.length ? [Math.min(...ts), Math.max(...ts)] : [null, null];
+}
+function update(){
+  const g = greenOf(cur());
+  if(!pos || !g){ ['dMid','dFront','dBack'].forEach(id => $(id).innerHTML = (id === 'dMid' ? '–<small> m</small>' : '–<small> m</small>')); toGreen.setLatLngs([]); return; }
+  const d = dist(pos, g.c), [f, b] = frontBack(pos, g);
+  $('dMid').innerHTML = m(d) + '<small> m</small>';
+  $('dFront').innerHTML = m(f) + '<small> m</small>';
+  $('dBack').innerHTML = m(b) + '<small> m</small>';
+  toGreen.setLatLngs(d < 700 ? [pos, g.c] : []);
+  if(S.mark){ $('shotInfo').innerHTML = `Bal gemarkeerd · nu <b>${m(dist(S.mark, pos))} m</b> van die plek`; }
+  if(ptMarker) measurePt(ptMarker.getLatLng());
+}
+function fitHole(){
+  if(!follow) return;
+  const h = cur(), g = greenOf(h);
+  if(pos && g && dist(pos, g.c) < 700) map.fitBounds(L.latLngBounds([pos, g.c]), {padding:[40, 40], maxZoom:18});
+  else if(h) map.fitBounds(L.latLngBounds(h.line), {padding:[30, 30], maxZoom:18});
+  else if(pos) map.setView(pos, 17);
+}
+
+/* Tik op de kaart: afstand naar dat punt en van daar naar de green */
+function measurePt(ll){
+  const p = [ll.lat, ll.lng], g = greenOf(cur());
+  const a = pos ? m(dist(pos, p)) + ' m' : '', b = g ? m(dist(p, g.c)) + ' m tot green' : '';
+  if(!ptMarker) ptMarker = L.circleMarker(ll, {radius:7, color:'#fff', weight:2, fillColor:'#ff9f1c', fillOpacity:1}).addTo(map);
+  ptMarker.setLatLng(ll).unbindTooltip().bindTooltip([a, b].filter(Boolean).join(' · '), {permanent:true, direction:'top', className:'lab', offset:[0,-6]}).openTooltip();
+}
+map.on('click', e => measurePt(e.latlng));
+$('clearPt').onclick = () => { if(ptMarker){ map.removeLayer(ptMarker); ptMarker = null; } };
+
+/* ---------- Slagen meten ---------- */
+function key(){ const h = cur(); return h ? h.course + '#' + h.ref : 'hole' + S.hole; }
+function drawShots(){
+  shotLayer.clearLayers();
+  const list = S.shots[key()] || [];
+  list.forEach(s => {
+    L.polyline([s.a, s.b], {color:'#ffd166', weight:4}).addTo(shotLayer);
+    L.circleMarker(s.b, {radius:5, color:'#fff', weight:2, fillColor:'#ffd166', fillOpacity:1}).addTo(shotLayer)
+      .bindTooltip(Math.round(s.d) + ' m', {permanent:true, direction:'right', className:'lab'});
+  });
+  if(S.mark) L.circleMarker(S.mark, {radius:7, color:'#fff', weight:2, fillColor:'#ff4d4d', fillOpacity:1}).addTo(shotLayer);
+  const all = Object.entries(S.shots).flatMap(([k, l]) => l.map(s => ({k, ...s})));
+  $('list').innerHTML = all.slice(-8).reverse().map(s => `<li><span>${s.k.split('#').pop().replace('hole', 'hole ')} · slag</span><b>${Math.round(s.d)} m</b></li>`).join('');
+}
+$('markBtn').onclick = () => {
+  if(!pos){ msg('Nog geen gps-positie.'); return; }
+  if(acc > 15) msg(`Gps nog onnauwkeurig (± ${Math.round(acc)} m) — de meting kan wat afwijken.`);
+  if(S.mark){
+    const d = dist(S.mark, pos);
+    if(d > 3){ (S.shots[key()] = S.shots[key()] || []).push({a:S.mark, b:pos, d, t:Date.now()}); $('shotInfo').innerHTML = `Slag: <b>${Math.round(d)} m</b> — nieuwe plek gemarkeerd`; }
+  } else $('shotInfo').textContent = 'Bal gemarkeerd. Sla, loop naar je bal en tik opnieuw op 📍.';
+  S.mark = pos.slice(); save(); drawShots();
+  if(navigator.vibrate) navigator.vibrate(60);
+};
+$('greenBtn').onclick = () => {
+  if(!pos){ msg('Nog geen gps-positie.'); return; }
+  S.myGreens[key()] = pos.slice(); save(); showHole(); msg('Green vastgezet voor deze hole (op deze telefoon).');
+};
+$('newRound').onclick = () => { S.shots = {}; S.mark = null; S.hole = 0; save(); showHole(); $('shotInfo').textContent = 'Nieuwe ronde.'; };
+$('prevBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole - 1 + holes.length) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
+$('nextBtn').onclick = () => { if(!holes.length) return; S.hole = (S.hole + 1) % holes.length; S.mark = null; save(); setFollow(true); showHole(); };
+$('satBtn').onclick = () => setSat(!S.sat);
+$('followBtn').onclick = () => setFollow(!follow);
+
+/* ---------- GPS ---------- */
+let loaded = false;
+function gpsStatus(t, c){ $('gps').querySelector('span').textContent = t; $('gps').querySelector('i').style.background = c; }
+function onFix(p){
+  const c = p.coords; acc = c.accuracy;
+  gpsStatus(`± ${Math.round(acc)} m`, acc <= 6 ? 'var(--acc)' : acc <= 15 ? 'var(--warn)' : 'var(--flag)');
+  if(acc > 40) return;
+  pos = [c.latitude, c.longitude]; me.setLatLng(pos); if(!map.hasLayer(me)) me.addTo(map);
+  if(!loaded){ loaded = true; loadCourse(dist(pos, HOME) < 5000 ? pos : HOME).then(autoHole); }
+  update();
+  if(follow){
+    const g = greenOf(cur()), bnd = map.getBounds().pad(-0.08);
+    const out = !bnd.contains(pos) || (g && dist(pos, g.c) < 700 && !bnd.contains(g.c));
+    if(out || Date.now() - (onFix.t || 0) > 15000){ onFix.t = Date.now(); fitHole(); }   // speler of green uit beeld: meteen bijstellen
+  }
+}
+/* Bij openen: kies de hole waarvan je het dichtst bij de tee staat (alleen als die dichtbij is) */
+function autoHole(){
+  if(!pos || !holes.length) return;
+  let bi = -1, bd = 60; holes.forEach((h, i) => { const d = dist(pos, h.tee); if(d < bd){ bd = d; bi = i; } });
+  if(bi >= 0 && bi !== S.hole){ S.hole = bi; save(); showHole(); }
+}
+if('geolocation' in navigator){
+  gpsStatus('zoeken…', 'var(--warn)');
+  navigator.geolocation.watchPosition(onFix, e => { gpsStatus('geen gps', 'var(--flag)');
+    if(!loaded){ loaded = true; loadCourse(HOME); }
+    msg(e.code === 1 ? 'Locatietoegang geweigerd — sta locatie toe.' : 'Geen gps-signaal.'); }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+} else { loaded = true; loadCourse(HOME); }
+setTimeout(() => { if(!loaded){ loaded = true; loadCourse(HOME); } }, 8000);   // geen gps binnen 8 s: toch baan tonen
+
+/* Scherm aan houden tijdens de ronde */
+async function keepAwake(){ try{ if('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }catch(e){} }
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') keepAwake(); });
+keepAwake();
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+setSat(S.sat); showHole();
+</script>
+</body>
+</html>

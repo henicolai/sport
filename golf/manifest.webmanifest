@@ -1,0 +1,17 @@
+{
+  "id": "/schaatsrondjes/golf/",
+  "name": "Golfmeter",
+  "short_name": "Golf",
+  "description": "Afstand tot de green en slaglengte meten met gps — Golfbaan Spaarnwoude",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1f14",
+  "theme_color": "#0d1f14",
+  "lang": "nl",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
