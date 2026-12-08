@@ -179,6 +179,15 @@ function buildCourse(els){
     name: e.tags.name || 'Baan zonder naam',
     rings: e.type === 'way' ? [ring(e.geometry)] : joinRings((e.members || []).filter(mb => mb.type === 'way' && mb.role !== 'inner' && mb.geometry).map(mb => ring(mb.geometry)))
   }));
+  /* Naamloos baangebied dat tegen een baan met naam aan ligt (bv. een aparte lus): bij die baan voegen */
+  const named = courses.filter(c => c.name !== 'Baan zonder naam');
+  courses.filter(c => c.name === 'Baan zonder naam').forEach(c => {
+    let best = null, bd = 400;
+    const pts = c.rings.flat().filter((_, i) => i % 3 === 0);
+    named.forEach(n => { const np = n.rings.flat().filter((_, i) => i % 3 === 0);
+      for(const p of pts){ for(const q of np){ const d = dist(p, q); if(d < bd){ bd = d; best = n; } } } });
+    if(best) c.name = best.name;
+  });
   allHoles = els.filter(e => e.tags && e.tags.golf === 'hole' && e.geometry && e.geometry.length >= 2).map(e => {
     const line = ring(e.geometry), tee = line[0], end = line.at(-1);
     let g = null, bd = 70; greens.forEach(x => { const d = Math.min(dist(end, x.c), ...x.ring.map(p => dist(end, p))); if(d < bd){ bd = d; g = x; } });
