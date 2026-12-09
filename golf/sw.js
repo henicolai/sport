@@ -1,4 +1,4 @@
-const CACHE = 'golfmeter-v5';
+const CACHE = 'golfmeter-v6';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
@@ -19,4 +19,16 @@ self.addEventListener('fetch', e => {
     return;
   }
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+});
+
+// Knoppen in de melding (ook op de Galaxy Watch)
+self.addEventListener('notificationclick', e => {
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const mine = list.filter(c => c.url.includes('/golf/'));
+    if (e.action) { mine.forEach(c => c.postMessage({ type: 'golfcmd', cmd: e.action })); return; }
+    e.notification.close();
+    if (mine[0]) return mine[0].focus();
+    return self.clients.openWindow('./');
+  })());
 });

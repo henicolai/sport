@@ -143,6 +143,7 @@
 <div class="tools">
   <button id="followBtn" class="on">◎ Volgen</button>
   <button id="greenBtn">🚩 Green hier</button>
+  <button id="watchBtn">⌚ Horloge</button>
   <button id="clearPt">✕ Meetpunt weg</button>
   <button id="newRound">↺ Nieuwe ronde</button>
 </div>
@@ -156,7 +157,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'golfmeter-v1';
 const HOME = [52.4289, 4.6962];          // Golfbaan Spaarnwoude, als je nog niet op de baan bent
 const CKEY = 'golfmeter-baan';
-let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}}, load() || {});
+let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}, watch:false}, load() || {});
 let allHoles = [];
 let pos = null, acc = null, follow = true, holes = [], greens = [], ptMarker = null;
 
@@ -310,7 +311,7 @@ function renderScore(){
 }
 function putt(){ const k = key(); S.putts[k] = (S.putts[k] || 0) + 1; S.mark = null; stroke(1); }
 function stroke(d){ const k = key();
-  if(d < 0 && S.putts[k] && document.body.classList.contains('ongreen')) S.putts[k]--; S.score[k] = Math.max(0, (S.score[k] || 0) + d); if(!S.score[k]) delete S.score[k]; save(); renderScore(); if(navigator.vibrate) navigator.vibrate(d > 0 ? 40 : [20, 40, 20]); }
+  if(d < 0 && S.putts[k] && document.body.classList.contains('ongreen')) S.putts[k]--; S.score[k] = Math.max(0, (S.score[k] || 0) + d); if(!S.score[k]) delete S.score[k]; save(); renderScore(); notify(false); if(navigator.vibrate) navigator.vibrate(d > 0 ? 40 : [20, 40, 20]); }
 function showHole(){
   const h = cur();
   $('holeNr').textContent = h ? `Hole ${h.ref}` : `Hole ${S.hole + 1}`;
@@ -321,7 +322,7 @@ function showHole(){
   if(h) L.polyline(h.line, {color:'#ffd166', weight:2, opacity:.7, dashArray:'2 6', interactive:false}).addTo(holeLayer);
   const g = greenOf(h);
   if(g){ flag.setLatLng(g.c).addTo(map); } else map.removeLayer(flag);
-  drawShots(); update(); fitHole(); renderScore();
+  drawShots(); update(); fitHole(); renderScore(); notify(false);
 }
 /* Voor- en achterkant: snijpunten van de lijn speler→midden met de rand van de green */
 function frontBack(p, g){
@@ -365,6 +366,7 @@ function update(){
   if(S.mark){ $('shotInfo').innerHTML = `Bal gemarkeerd · nu <b>${m(dist(S.mark, pos))} m</b> van die plek`; }
   if(ptMarker) measurePt(ptMarker.getLatLng());
   syncMini();
+  if(Date.now() - lastNote > 8000) notify(false);
 }
 function fitHole(){
   if(!follow) return;
@@ -436,6 +438,38 @@ $('mFollow').onclick = () => { setFollow(!follow); syncMini(); };
 $('courseSel').onchange = e => { S.course = e.target.value; S.hole = 0; S.mark = null; save(); pickCourse(); msg(`${holes.length} holes — ${S.course}.`); setFollow(true); showHole(); };
 $('followBtn').onclick = () => setFollow(!follow);
 
+/* ---------- Melding op de Galaxy Watch ---------- */
+const TAG = 'golfmeter'; let lastNote = 0, lastNoteTxt = '';
+async function notify(buzz){
+  if(!S.watch || !('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+  const h = cur(), g = greenOf(h), k = key();
+  const d = pos && g ? dist(pos, g.c) : null, [f, b] = pos && g ? frontBack(pos, g) : [null, null];
+  const title = `${h ? 'Hole ' + h.ref : 'Hole'} · ${m(d)} m`;
+  const body = (f != null ? `voor ${m(f)} · achter ${m(b)} · ` : '') + `slagen ${S.score[k] || 0}` + (S.putts[k] ? ` (${S.putts[k]} putt)` : '');
+  const green = document.body.classList.contains('ongreen');
+  const txt = title + body + green;
+  if(!buzz && txt === lastNoteTxt) return;
+  lastNoteTxt = txt; lastNote = Date.now();
+  const reg = await navigator.serviceWorker.ready;
+  reg.showNotification(title, {body, tag:TAG, renotify:!!buzz, silent:!buzz, requireInteraction:true, icon:'icon-192.png', badge:'icon-192.png',
+    actions:[{action:'mark', title:'📍 Bal hier'}, {action:'stroke', title: green ? '＋ putt' : '＋1 slag'}]});
+}
+async function setWatch(on){
+  if(on && 'Notification' in window && Notification.permission !== 'granted'){
+    try{ await Notification.requestPermission(); }catch(e){}
+    if(Notification.permission !== 'granted'){ msg('Meldingen zijn niet toegestaan — zet ze aan in de instellingen van je telefoon.'); on = false; }
+  }
+  S.watch = on; save(); $('watchBtn').classList.toggle('on', on); $('watchBtn').textContent = on ? '⌚ Horloge aan' : '⌚ Horloge';
+  if(on){ notify(true); msg('Afstand en slagen staan nu ook op je horloge. Laat de app open op je telefoon.'); }
+  else if(navigator.serviceWorker){ const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({tag:TAG})).forEach(n => n.close()); }
+}
+$('watchBtn').onclick = () => setWatch(!S.watch);
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
+  if(!e.data || e.data.type !== 'golfcmd') return;
+  if(e.data.cmd === 'mark') $('markBtn').onclick();
+  if(e.data.cmd === 'stroke') document.body.classList.contains('ongreen') ? putt() : stroke(1);
+  notify(true);
+});
 /* ---------- GPS ---------- */
 let loaded = false;
 function gpsStatus(t, c){ $('gps').querySelector('span').textContent = t; $('gps').querySelector('i').style.background = c; }
@@ -476,6 +510,7 @@ keepAwake();
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 setSat(S.sat); showHole();
+$('watchBtn').classList.toggle('on', !!S.watch); $('watchBtn').textContent = S.watch ? '⌚ Horloge aan' : '⌚ Horloge';
 </script>
 </body>
 </html>
