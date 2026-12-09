@@ -162,7 +162,7 @@ const PRESETS = [
   {name:'Golfbaan Spaarnwoude', c:HOME, re:/spaarnwoude/i, n:18},
   {name:'The Dunes (Zandvoort)', c:[52.3790, 4.5470], q:'Duintjesveldweg 3, Zandvoort', re:/dunes|zandvoort|sonderland/i, n:9}
 ];
-let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}, watch:false}, load() || {});
+let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}, watch:false, known:{}}, load() || {});
 let allHoles = [];
 let pos = null, acc = null, follow = true, holes = [], greens = [], ptMarker = null;
 
@@ -251,6 +251,8 @@ function buildCourse(els){
     name: e.tags.name || 'Baan zonder naam',
     rings: e.type === 'way' ? [ring(e.geometry)] : joinRings((e.members || []).filter(mb => mb.type === 'way' && mb.role !== 'inner' && mb.geometry).map(mb => ring(mb.geometry)))
   }));
+  /* Elke baan met naam onthouden, zodat hij later altijd in de keuzelijst staat */
+  courses.forEach(c => { if(c.name !== 'Baan zonder naam' && c.rings[0] && c.rings[0].length > 2) S.known[c.name] = centroid(c.rings[0]).map(v => +v.toFixed(5)); }); save();
   /* Naamloos baangebied dat tegen een baan met naam aan ligt (bv. een aparte lus): bij die baan voegen */
   const named = courses.filter(c => c.name !== 'Baan zonder naam');
   courses.filter(c => c.name === 'Baan zonder naam').forEach(c => {
@@ -286,6 +288,8 @@ function buildCourse(els){
   $('courseSel').innerHTML = names.map(n => `<option value="${n}" ${n === S.course ? 'selected' : ''}>${n}</option>`).join('') +
     '<option disabled>──────────</option>' +
     PRESETS.map((p, i) => `<option value="__p${i}">⛳ ${p.name} openen</option>`).join('') +
+    Object.keys(S.known).filter(n => !PRESETS.some(p => p.re.test(n))).sort()
+      .map(n => `<option value="__k${n}">⛳ ${n} openen</option>`).join('') +
     '<option value="__pos">📍 Baan bij mijn positie</option>';
   $('courseSel').style.display = '';
   pickCourse();
@@ -463,6 +467,11 @@ $('courseSel').onchange = async e => {
     const p = PRESETS[+v.slice(3)];
     if(p.q && !S.presetC){ try{ const j = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(p.q))).json(); if(j[0]) p.c = [+j[0].lat, +j[0].lon]; }catch(err){} }
     S.hole = 0; S.mark = null; S.course = null; setFollow(true); map.setView(p.c, 16); loadCourse(p.c, p); return;
+  }
+  if(v.startsWith('__k')){
+    const name = v.slice(3), c = S.known[name];
+    const p = {name, c, re: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), n:18};
+    S.hole = 0; S.mark = null; S.course = null; setFollow(true); map.setView(c, 16); loadCourse(c, p); return;
   }
   if(v === '__pos'){ if(!pos){ msg('Nog geen gps-positie.'); $('courseSel').value = S.course; return; } S.hole = 0; S.course = null; setFollow(true); loadCourse(pos); return; }
   S.course = v; S.hole = 0; S.mark = null; save(); pickCourse(); msg(`${holes.length} holes — ${S.course}.`); setFollow(true); showHole();
