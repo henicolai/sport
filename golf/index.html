@@ -18,6 +18,7 @@
   h1 a{color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:6px}
   #gps{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
   #gps i{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
+  #watchBtn{padding:7px 10px;font-size:15px;border-radius:10px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
   .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
   #holeBar{display:flex;align-items:center;gap:6px}
@@ -93,7 +94,7 @@
 <body>
 <header>
   <h1>⛳ Golfmeter <a href="../fiets/">🚲</a></h1>
-  <div id="gps"><i></i><span>gps uit</span></div>
+  <div style="display:flex;align-items:center;gap:8px"><div id="gps"><i></i><span>gps uit</span></div><button id="watchBtn">⌚</button></div>
 </header>
 
 <div class="card" id="holeBar">
@@ -143,7 +144,6 @@
 <div class="tools">
   <button id="followBtn" class="on">◎ Volgen</button>
   <button id="greenBtn">🚩 Green hier</button>
-  <button id="watchBtn">⌚ Horloge</button>
   <button id="clearPt">✕ Meetpunt weg</button>
   <button id="newRound">↺ Nieuwe ronde</button>
 </div>
@@ -459,7 +459,7 @@ async function setWatch(on){
     try{ await Notification.requestPermission(); }catch(e){}
     if(Notification.permission !== 'granted'){ msg('Meldingen zijn niet toegestaan — zet ze aan in de instellingen van je telefoon.'); on = false; }
   }
-  S.watch = on; save(); $('watchBtn').classList.toggle('on', on); $('watchBtn').textContent = on ? '⌚ Horloge aan' : '⌚ Horloge';
+  S.watch = on; save(); $('watchBtn').classList.toggle('on', on); $('watchBtn').textContent = on ? '⌚ aan' : '⌚';
   if(on){ notify(true); msg('Afstand en slagen staan nu ook op je horloge. Laat de app open op je telefoon.'); }
   else if(navigator.serviceWorker){ const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({tag:TAG})).forEach(n => n.close()); }
 }
@@ -510,7 +510,7 @@ keepAwake();
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 setSat(S.sat); showHole();
-$('watchBtn').classList.toggle('on', !!S.watch); $('watchBtn').textContent = S.watch ? '⌚ Horloge aan' : '⌚ Horloge';
+$('watchBtn').classList.toggle('on', !!S.watch); $('watchBtn').textContent = S.watch ? '⌚ aan' : '⌚';
 </script>
 </body>
 </html>
