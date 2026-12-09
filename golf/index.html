@@ -156,7 +156,12 @@
 const $ = id => document.getElementById(id);
 const KEY = 'golfmeter-v1';
 const HOME = [52.4289, 4.6962];          // Golfbaan Spaarnwoude, als je nog niet op de baan bent
-const CKEY = 'golfmeter-baan';
+const CKEY = 'golfmeter-banen';
+/* Vaste banen in de keuzelijst (ook thuis te openen) */
+const PRESETS = [
+  {name:'Golfbaan Spaarnwoude', c:HOME, re:/spaarnwoude/i, n:18},
+  {name:'The Dunes (Zandvoort)', c:[52.3790, 4.5470], q:'Duintjesveldweg 3, Zandvoort', re:/dunes|zandvoort|sonderland/i, n:9}
+];
 let S = Object.assign({hole:0, sat:true, myGreens:{}, shots:{}, mark:null, course:null, score:{}, par:{}, putts:{}, watch:false}, load() || {});
 let allHoles = [];
 let pos = null, acc = null, follow = true, holes = [], greens = [], ptMarker = null;
@@ -220,9 +225,13 @@ function joinRings(parts){
 }
 function inRing(p, ring){ let ins = false; for(let i=0, j=ring.length-1; i<ring.length; j=i++){
   const a = ring[i], b = ring[j]; if(((a[1] > p[1]) !== (b[1] > p[1])) && (p[0] < (b[0]-a[0]) * (p[1]-a[1]) / (b[1]-a[1]) + a[0])) ins = !ins; } return ins; }
-async function loadCourse(center){
-  let cached = null; try{ cached = JSON.parse(localStorage.getItem(CKEY)); }catch(e){}
-  if(cached && cached.els && dist(cached.center, center) < 3000){
+let curPreset = null;
+function cacheAll(){ try{ return JSON.parse(localStorage.getItem(CKEY)) || []; }catch(e){ return []; } }
+async function loadCourse(center, preset){
+  curPreset = preset || PRESETS.find(p => p.c && dist(p.c, center) < 3000) || null;
+  S.lastCenter = center; save();
+  const cached = cacheAll().find(x => x.els && dist(x.center, center) < 2000);
+  if(cached){
     buildCourse(cached.els);                                    // meteen tonen uit eerder opgeslagen baan
     if(Date.now() - cached.t < 7 * 864e5) return;               // minder dan een week oud: niet opnieuw laden
   } else msg('Baan laden uit OpenStreetMap…');
@@ -230,7 +239,8 @@ async function loadCourse(center){
     way["leisure"="golf_course"](around:3000,${center[0]},${center[1]});relation["leisure"="golf_course"](around:3000,${center[0]},${center[1]}););out geom;`;
   let els;
   try{ els = await overpass(q); }catch(e){ if(!allHoles.length) msg('Baan laden mislukt — kaartservers bezet of geen internet. Probeer het zo opnieuw.'); return; }
-  try{ localStorage.setItem(CKEY, JSON.stringify({center, t:Date.now(), els})); }catch(e){}
+  try{ const all = cacheAll().filter(x => dist(x.center, center) >= 2000); all.push({center, t:Date.now(), els});
+    localStorage.setItem(CKEY, JSON.stringify(all.slice(-6))); }catch(e){}
   buildCourse(els);
 }
 function buildCourse(els){
@@ -261,15 +271,26 @@ function buildCourse(els){
     return {ref: e.tags.ref || '?', par: e.tags.par, hcp: e.tags.handicap, name: e.tags.name, course: course ? course.name : '', line, tee, end, green: g};
   });
   allHoles.sort((a, b) => String(a.ref).localeCompare(String(b.ref), 'nl', {numeric:true}));
-  const names = [...new Set(allHoles.map(h => h.course || 'Overige holes'))];
-  if(!S.course || !names.includes(S.course)){
-    const here = pos && allHoles.find(h => h.course && courses.find(c => c.name === h.course && c.rings.some(r => r.length > 2 && inRing(pos, r))));
-    S.course = here ? here.course : (names.find(n => /spaarnwoude/i.test(n)) || names[0] || null);
+  let names = [...new Set(allHoles.map(h => h.course || 'Overige holes'))];
+  /* Gekozen vaste baan zonder holes in de kaart: eigen holes 1..n om zelf de greens vast te zetten */
+  if(curPreset && !names.some(n => curPreset.re.test(n))){
+    for(let i = 1; i <= curPreset.n; i++) allHoles.push({ref:String(i), course:curPreset.name, line:null, tee:null, end:null, green:null, own:true});
+    names.push(curPreset.name);
   }
-  $('courseSel').innerHTML = names.map(n => `<option ${n === S.course ? 'selected' : ''}>${n}</option>`).join('');
-  $('courseSel').style.display = names.length > 1 ? '' : 'none';
+  const want = curPreset ? names.find(n => curPreset.re.test(n)) : null;
+  if(want) S.course = want;
+  else if(!S.course || !names.includes(S.course)){
+    const here = pos && allHoles.find(h => h.course && courses.find(c => c.name === h.course && c.rings.some(r => r.length > 2 && inRing(pos, r))));
+    S.course = here ? here.course : (names[0] || null);
+  }
+  $('courseSel').innerHTML = names.map(n => `<option value="${n}" ${n === S.course ? 'selected' : ''}>${n}</option>`).join('') +
+    '<option disabled>──────────</option>' +
+    PRESETS.map((p, i) => `<option value="__p${i}">⛳ ${p.name} openen</option>`).join('') +
+    '<option value="__pos">📍 Baan bij mijn positie</option>';
+  $('courseSel').style.display = '';
   pickCourse();
-  if(!allHoles.length) msg('Geen holes gevonden in OpenStreetMap. Zet per hole zelf de green vast met 🚩 Green hier.');
+  if(holes.length && holes[0].own) msg(`${S.course}: holes staan niet in de kaart. Loop per hole naar de green en tik 🚩 Green hier — daarna zie je de afstanden.`);
+  else if(!allHoles.length) msg('Geen holes gevonden in OpenStreetMap. Zet per hole zelf de green vast met 🚩 Green hier.');
   else msg(`${holes.length} holes geladen — ${S.course}.`);
   drawCourse(); showHole();
 }
@@ -288,7 +309,7 @@ function greenOf(h){
   const key = h ? (h.course + '#' + h.ref) : 'hole' + S.hole;
   if(S.myGreens[key]) return {c: S.myGreens[key], ring: null, own: true};
   if(h && h.green) return h.green;
-  if(h) return {c: h.end, ring: null};
+  if(h && h.end) return {c: h.end, ring: null};
   return null;
 }
 /* ---------- Slagen tellen / scorekaart ---------- */
@@ -315,11 +336,11 @@ function stroke(d){ const k = key();
 function showHole(){
   const h = cur();
   $('holeNr').textContent = h ? `Hole ${h.ref}` : `Hole ${S.hole + 1}`;
-  const len = h ? Math.round(h.line.reduce((s, p, i) => i ? s + dist(h.line[i-1], p) : 0, 0)) : null;
+  const len = h && h.line ? Math.round(h.line.reduce((s, p, i) => i ? s + dist(h.line[i-1], p) : 0, 0)) : null;
   const par = parOf(h);
   $('holeSub').textContent = h ? [par ? 'par ' + par : '', len ? len + ' m' : '', h.hcp ? 'hcp ' + h.hcp : '', h.course].filter(Boolean).join(' · ') : 'eigen green';
   holeLayer.clearLayers();
-  if(h) L.polyline(h.line, {color:'#ffd166', weight:2, opacity:.7, dashArray:'2 6', interactive:false}).addTo(holeLayer);
+  if(h && h.line) L.polyline(h.line, {color:'#ffd166', weight:2, opacity:.7, dashArray:'2 6', interactive:false}).addTo(holeLayer);
   const g = greenOf(h);
   if(g){ flag.setLatLng(g.c).addTo(map); } else map.removeLayer(flag);
   drawShots(); update(); fitHole(); renderScore(); notify(false);
@@ -372,7 +393,8 @@ function fitHole(){
   if(!follow) return;
   const h = cur(), g = greenOf(h);
   if(pos && g && dist(pos, g.c) < 700) map.fitBounds(L.latLngBounds([pos, g.c]), {padding:[40, 40], maxZoom:18});
-  else if(h) map.fitBounds(L.latLngBounds(h.line), {padding:[30, 30], maxZoom:18});
+  else if(h && h.line) map.fitBounds(L.latLngBounds(h.line), {padding:[30, 30], maxZoom:18});
+  else if(g) map.setView(g.c, 17);
   else if(pos) map.setView(pos, 17);
 }
 
@@ -435,7 +457,16 @@ $('mNext').onclick = () => $('nextBtn').onclick();
 $('mMark').onclick = () => { $('markBtn').onclick(); syncMini(); };
 $('mSat').onclick = () => { setSat(!S.sat); syncMini(); };
 $('mFollow').onclick = () => { setFollow(!follow); syncMini(); };
-$('courseSel').onchange = e => { S.course = e.target.value; S.hole = 0; S.mark = null; save(); pickCourse(); msg(`${holes.length} holes — ${S.course}.`); setFollow(true); showHole(); };
+$('courseSel').onchange = async e => {
+  const v = e.target.value;
+  if(v.startsWith('__p')){
+    const p = PRESETS[+v.slice(3)];
+    if(p.q && !S.presetC){ try{ const j = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(p.q))).json(); if(j[0]) p.c = [+j[0].lat, +j[0].lon]; }catch(err){} }
+    S.hole = 0; S.mark = null; S.course = null; setFollow(true); map.setView(p.c, 16); loadCourse(p.c, p); return;
+  }
+  if(v === '__pos'){ if(!pos){ msg('Nog geen gps-positie.'); $('courseSel').value = S.course; return; } S.hole = 0; S.course = null; setFollow(true); loadCourse(pos); return; }
+  S.course = v; S.hole = 0; S.mark = null; save(); pickCourse(); msg(`${holes.length} holes — ${S.course}.`); setFollow(true); showHole();
+};
 $('followBtn').onclick = () => setFollow(!follow);
 
 /* ---------- Melding op de Galaxy Watch ---------- */
@@ -478,7 +509,7 @@ function onFix(p){
   gpsStatus(`± ${Math.round(acc)} m`, acc <= 6 ? 'var(--acc)' : acc <= 15 ? 'var(--warn)' : 'var(--flag)');
   if(acc > 40) return;
   pos = [c.latitude, c.longitude]; me.setLatLng(pos); if(!map.hasLayer(me)) me.addTo(map);
-  if(!loaded){ loaded = true; loadCourse(dist(pos, HOME) < 5000 ? pos : HOME).then(autoHole); }
+  if(!loaded){ loaded = true; loadCourse(pos).then(autoHole); }        // altijd de baan waar je bent
   update();
   if(follow){
     const g = greenOf(cur()), bnd = map.getBounds().pad(-0.08);
@@ -489,7 +520,7 @@ function onFix(p){
 /* Bij openen: kies de hole waarvan je het dichtst bij de tee staat (alleen als die dichtbij is) */
 function autoHole(){
   if(!pos || !holes.length) return;
-  let best = null, bd = 60; allHoles.forEach(h => { const d = dist(pos, h.tee); if(d < bd){ bd = d; best = h; } });
+  let best = null, bd = 60; allHoles.forEach(h => { if(!h.tee) return; const d = dist(pos, h.tee); if(d < bd){ bd = d; best = h; } });
   if(!best) return;
   const cn = best.course || 'Overige holes';
   if(cn !== S.course){ S.course = cn; $('courseSel').value = cn; pickCourse(); }
@@ -498,10 +529,10 @@ function autoHole(){
 if('geolocation' in navigator){
   gpsStatus('zoeken…', 'var(--warn)');
   navigator.geolocation.watchPosition(onFix, e => { gpsStatus('geen gps', 'var(--flag)');
-    if(!loaded){ loaded = true; loadCourse(HOME); }
+    if(!loaded){ loaded = true; loadCourse(S.lastCenter || HOME); }
     if(e.code === 1) msg('Locatietoegang geweigerd — sta locatie toe.'); }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
-} else { loaded = true; loadCourse(HOME); }
-setTimeout(() => { if(!loaded){ loaded = true; loadCourse(HOME); } }, 8000);   // geen gps binnen 8 s: toch baan tonen
+} else { loaded = true; loadCourse(S.lastCenter || HOME); }
+setTimeout(() => { if(!loaded){ loaded = true; loadCourse(S.lastCenter || HOME); } }, 8000);   // geen gps binnen 8 s: toch baan tonen
 
 /* Scherm aan houden tijdens de ronde */
 async function keepAwake(){ try{ if('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }catch(e){} }
