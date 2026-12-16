@@ -82,7 +82,8 @@
 
 <div class="seg" id="mode">
   <button data-m="gps">Automatisch (gps)</button>
-  <button data-m="manual">Handmatig / binnen</button>
+  <button data-m="turn">Draaisensor (binnen)</button>
+  <button data-m="manual">Handmatig</button>
 </div>
 <div class="settings">
   <label>Rondelengte <input id="lapLen" type="number" min="50" max="1000" step="1"> m</label>
@@ -186,12 +187,66 @@ function startGps(){
 }
 function stopGps(){ if(geoId != null){ navigator.geolocation.clearWatch(geoId); geoId = null; } gpsStatus('gps uit', '#555'); }
 
+/* ---------- Draaisensor: telt bochten (2 bochten van ~180° = 1 ronde) ---------- */
+let T = freshTurn(), motionOn = false;
+function freshTurn(){ return {g:null, s1:0, s:0, inBend:false, acc:0, quiet:0, dir:0, bends:0, lastBend:0}; }
+function turnStep(wx, wy, wz, ax, ay, az, dt, now){
+  if(!(dt > 0) || dt > 0.5) return;
+  // zwaartekracht schatten (laagdoorlaat), dan draaisnelheid rond de verticaal
+  const k = Math.min(1, dt / 1.0);
+  if(!T.g) T.g = [ax, ay, az]; else { T.g[0] += (ax-T.g[0])*k; T.g[1] += (ay-T.g[1])*k; T.g[2] += (az-T.g[2])*k; }
+  const n = Math.hypot(...T.g); if(n < 3) return;
+  const yaw = (wx*T.g[0] + wy*T.g[1] + wz*T.g[2]) / n;          // °/s
+  const f = Math.min(1, dt / 1.5);                                // twee keer afvlakken: slagbeweging dempen
+  T.s1 += (yaw - T.s1) * f; T.s += (T.s1 - T.s) * f;
+  const sgn = Math.sign(T.s), mag = Math.abs(T.s);
+  if(!T.inBend){
+    if(mag > 5 && (!T.dir || sgn === T.dir)){ T.inBend = true; T.acc = 0; T.quiet = 0; T.bendDir = sgn; }
+  }
+  if(T.inBend){
+    T.acc += T.s * dt * T.bendDir;
+    if(mag < 3 || sgn !== T.bendDir) T.quiet += dt; else T.quiet = 0;
+    if(T.quiet > 1.0){
+      T.inBend = false;
+      if(T.acc >= 110 && T.acc <= 270){
+        if(!T.dir) T.dir = T.bendDir;                              // schaatsrichting vastleggen
+        T.bends++; T.lastBend = now;
+        if(T.bends % 2 === 0) addLap(now, 'turn');
+      }
+    }
+  }
+  turnStatus();
+}
+let turnShown = 0;
+function turnStatus(){
+  if(Date.now() - turnShown < 300 && !T.inBend) return; turnShown = Date.now();
+  const half = T.bends % 2 ? 'halve ronde' : 'recht stuk';
+  gpsStatus(T.inBend ? `bocht ${Math.round(T.acc)}°` : half, T.inBend ? 'var(--best)' : 'var(--go)');
+}
+function onMotion(e){
+  const r = e.rotationRate, a = e.accelerationIncludingGravity;
+  if(!r || !a || r.alpha == null || a.x == null) return;
+  const now = Date.now(), dt = T.lastT ? (now - T.lastT)/1000 : 0; T.lastT = now;
+  if(!S.running || S.mode !== 'turn') return;
+  turnStep(r.beta, r.gamma, r.alpha, a.x, a.y, a.z, dt, now);
+}
+async function startTurn(){
+  if(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission){
+    try{ if(await DeviceMotionEvent.requestPermission() !== 'granted'){ msg('Geen toegang tot bewegingssensor.'); return; } }catch(e){}
+  }
+  T = freshTurn();
+  if(!motionOn){ window.addEventListener('devicemotion', onMotion); motionOn = true; }
+  gpsStatus('sensor aan', 'var(--go)');
+  setTimeout(() => { if(S.running && S.mode === 'turn' && !T.lastT){ gpsStatus('geen sensor', 'var(--stop)'); msg('Deze telefoon geeft geen draaisensor door. Kies Handmatig.'); } }, 3000);
+}
+function stopTurn(){ if(motionOn){ window.removeEventListener('devicemotion', onMotion); motionOn = false; } T = freshTurn(); }
+
 /* ---------- Rondes ---------- */
 function addLap(t, src){
   if(!S.running) return;
   const prev = S.laps.at(-1) || S.start;
   det = freshDet();
-  if(src === 'gps' && t - prev < MINLAP) return;
+  if((src === 'gps' || src === 'turn') && t - prev < MINLAP) return;
   if(t - prev < 3000) return;               // dubbele tik negeren
   S.laps.push(t); save(); render();
   if(navigator.vibrate) navigator.vibrate(150);
@@ -226,7 +281,7 @@ document.addEventListener('visibilitychange', () => { if(document.visibilityStat
 $('startBtn').onclick = async () => {
   if(S.running){
     S.running = false; S.stop = Date.now(); save();
-    stopGps(); try{ wake && wake.release(); }catch(e){} wake = null;
+    stopGps(); stopTurn(); try{ wake && wake.release(); }catch(e){} wake = null;
     render(); notify(true); msg('Sessie gestopt.');
     return;
   }
@@ -236,6 +291,7 @@ $('startBtn').onclick = async () => {
   S = Object.assign(S, {running:true, start:Date.now(), stop:null, laps:[], finish:null});
   det = freshDet(); save();
   if(S.mode === 'gps'){ startGps(); msg('Start op de finishlijn — die wordt je meetpunt.'); }
+  else if(S.mode === 'turn'){ await startTurn(); msg('Start net ná een bocht. Telefoon vast in je zak, scherm aan, tik 🔒 Vergrendel.'); }
   else msg('Tik Ronde +1 hier of op je horloge.');
   keepAwake(); render(); notify();
 };
@@ -247,11 +303,11 @@ $('finishBtn').onclick = () => {
 };
 $('resetBtn').onclick = () => {
   if(Date.now() - resetArmed > 3000){ resetArmed = Date.now(); msg('Tik nogmaals op Wissen om alles te wissen.'); return; }
-  stopGps(); S = Object.assign(S, {running:false, start:null, stop:null, laps:[], finish:null}); save(); clearNotify(); render(); msg('Gewist.');
+  stopGps(); stopTurn(); S = Object.assign(S, {running:false, start:null, stop:null, laps:[], finish:null}); save(); clearNotify(); render(); msg('Gewist.');
 };
 document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
   S.mode = b.dataset.m; save();
-  if(S.running){ S.mode === 'gps' ? startGps() : stopGps(); }
+  if(S.running){ S.mode === 'gps' ? startGps() : stopGps(); S.mode === 'turn' ? startTurn() : stopTurn(); }
   render();
 });
 $('lapLen').onchange = e => { const v = Math.round(+e.target.value); if(v >= 50 && v <= 1000){ S.lapLen = v; save(); render(); notify(!S.running); } };
@@ -275,7 +331,7 @@ if('serviceWorker' in navigator){
 }
 
 /* Herstel na herladen */
-if(S.running){ if(S.mode === 'gps') startGps(); keepAwake(); }
+if(S.running){ if(S.mode === 'gps') startGps(); if(S.mode === 'turn') startTurn(); keepAwake(); }
 render();
 </script>
 </body>
