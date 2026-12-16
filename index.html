@@ -91,6 +91,7 @@
   <button id="resetBtn" class="small" style="margin-left:auto">Wissen</button>
 </div>
 <div id="msg"></div>
+<div id="diag" style="font-size:12px;color:var(--dim);text-align:center;font-variant-numeric:tabular-nums"></div>
 
 <ol id="list"></ol>
 
@@ -231,6 +232,8 @@ function onMotion(e){
   SENS.ev++;
   const r = e.rotationRate, a = e.accelerationIncludingGravity;
   if(!r || !a || r.alpha == null || a.x == null) return;
+  diagRate('m', (r.beta*a.x + r.gamma*a.y + r.alpha*a.z) / (Math.hypot(a.x, a.y, a.z) || 1));
+  if(SENS.gs) return;                                             // Generic Sensor-gyroscoop heeft voorrang
   if(Math.abs(r.alpha) + Math.abs(r.beta) + Math.abs(r.gamma) > 0.3) SENS.gyroOK = true;
   if(!SENS.gyroOK) return;                                        // geen echte gyroscoop: kompas gebruiken
   const now = Date.now(), dt = SENS.lastGyro ? (now - SENS.lastGyro)/1000 : 0; SENS.lastGyro = now; T.lastT = now;
@@ -250,20 +253,54 @@ function onOrient(e){
   if(e.alpha == null) return;
   SENS.ori++;
   const now = Date.now();
-  if(SENS.gyroOK && now - SENS.lastGyro < 2000) return;
   const az = azimuth(e.alpha, e.beta || 0, e.gamma || 0);
+  if(SENS.gyroOK && now - SENS.lastGyro < 2000){ SENS.oriLast = az; SENS.oriT = now; return; }
   if(SENS.oriLast == null){ SENS.oriLast = az; SENS.oriT = now; return; }
   let dA = az - SENS.oriLast; if(dA > 180) dA -= 360; if(dA < -180) dA += 360;
   const dt = (now - SENS.oriT)/1000; SENS.oriLast = az; SENS.oriT = now; T.lastT = now;
+  if(dt > 0) diagRate('k', dA/dt);
   if(!S.running || S.mode !== 'turn' || !(dt > 0)) return;
   SENS.src = 'kompas';
   turnStep(0, 0, dA/dt, 0, 0, 9.8, dt, now);
+}
+/* Diagnose: draaisnelheid per bron, live in beeld */
+const DG = {m:0, g:0, k:0, mt:0, gt:0, kt:0};
+function diagRate(k, v){ if(isFinite(v)){ DG[k] += (v - DG[k]) * 0.1; DG[k+'t'] = Date.now(); } }
+setInterval(() => {
+  if(S.mode !== 'turn'){ $('diag').textContent = ''; return; }
+  const f = k => Date.now() - DG[k+'t'] < 1500 ? Math.round(DG[k]) + '°/s' : '–';
+  $('diag').textContent = `gyro ${f('g')} · beweging ${f('m')} · kompas ${f('k')} · bron ${SENS.src || '–'}`;
+}, 300);
+/* Generic Sensor API (Chrome Android): Gyroscope + GravitySensor, in rad/s */
+function startGenericGyro(){
+  if(SENS.gyS || typeof Gyroscope === 'undefined') return;
+  try{
+    const gy = new Gyroscope({frequency: 50});
+    const GS = typeof GravitySensor !== 'undefined' ? GravitySensor : (typeof Accelerometer !== 'undefined' ? Accelerometer : null);
+    if(!GS) return;
+    const gr = new GS({frequency: 50});
+    let last = 0;
+    gy.onreading = () => {
+      if(gr.x == null || gy.x == null) return;
+      const d = 180/Math.PI, wx = gy.x*d, wy = gy.y*d, wz = gy.z*d;
+      diagRate('g', (wx*gr.x + wy*gr.y + wz*gr.z) / (Math.hypot(gr.x, gr.y, gr.z) || 1));
+      SENS.gs = true; SENS.gyroOK = true;
+      const now = Date.now(), dt = last ? (now - last)/1000 : 0; last = now; SENS.lastGyro = now; T.lastT = now;
+      if(!S.running || S.mode !== 'turn') return;
+      SENS.src = 'gyro';
+      turnStep(wx, wy, wz, gr.x, gr.y, gr.z, dt, now);
+    };
+    gy.onerror = e => { SENS.gs = false; SENS.gsErr = e.error && e.error.name; };
+    gr.onerror = gy.onerror;
+    gr.start(); gy.start(); SENS.gyS = gy; SENS.grS = gr;
+  }catch(e){ SENS.gsErr = e.name; }
 }
 async function startTurn(){
   for(const E of [typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent, typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent]){
     if(E && E.requestPermission){ try{ await E.requestPermission(); }catch(e){} }
   }
   T = freshTurn(); SENS.oriLast = null;
+  startGenericGyro();
   if(!motionOn){
     window.addEventListener('devicemotion', onMotion);
     window.addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', onOrient);
@@ -354,6 +391,7 @@ $('resetBtn').onclick = () => {
 document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
   S.mode = b.dataset.m; save();
   if(S.running){ S.mode === 'gps' ? startGps() : stopGps(); S.mode === 'turn' ? startTurn() : stopTurn(); }
+  else if(S.mode === 'turn') startTurn();
   render();
 });
 $('lapLen').onchange = e => { const v = Math.round(+e.target.value); if(v >= 50 && v <= 1000){ S.lapLen = v; save(); render(); notify(!S.running); } };
@@ -377,7 +415,8 @@ if('serviceWorker' in navigator){
 }
 
 /* Herstel na herladen */
-if(S.running){ if(S.mode === 'gps') startGps(); if(S.mode === 'turn') startTurn(); keepAwake(); }
+if(S.running){ if(S.mode === 'gps') startGps(); keepAwake(); }
+if(S.mode === 'turn') startTurn();
 render();
 </script>
 </body>
