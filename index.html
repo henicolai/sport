@@ -189,7 +189,7 @@ function stopGps(){ if(geoId != null){ navigator.geolocation.clearWatch(geoId); 
 
 /* ---------- Draaisensor: telt bochten (2 bochten van ~180° = 1 ronde) ---------- */
 let T = freshTurn(), motionOn = false;
-function freshTurn(){ return {g:null, s1:0, s:0, inBend:false, acc:0, quiet:0, dir:0, bends:0, lastBend:0}; }
+function freshTurn(){ return {g:null, s1:0, s:0, total:0, inBend:false, acc:0, quiet:0, dir:0, bends:0, lastBend:0}; }
 function turnStep(wx, wy, wz, ax, ay, az, dt, now){
   if(!(dt > 0) || dt > 0.5) return;
   // zwaartekracht schatten (laagdoorlaat), dan draaisnelheid rond de verticaal
@@ -199,29 +199,32 @@ function turnStep(wx, wy, wz, ax, ay, az, dt, now){
   const yaw = (wx*T.g[0] + wy*T.g[1] + wz*T.g[2]) / n;          // °/s
   const f = Math.min(1, dt / 1.5);                                // twee keer afvlakken: slagbeweging dempen
   T.s1 += (yaw - T.s1) * f; T.s += (T.s1 - T.s) * f;
+  T.total += T.s * dt;
   const sgn = Math.sign(T.s), mag = Math.abs(T.s);
   if(!T.inBend){
     if(mag > 5 && (!T.dir || sgn === T.dir)){ T.inBend = true; T.acc = 0; T.quiet = 0; T.bendDir = sgn; }
   }
   if(T.inBend){
     T.acc += T.s * dt * T.bendDir;
+    while(T.acc >= 180){ T.acc -= 180; bendDone(now); }          // lange draai: elke 180° is een bocht
     if(mag < 3 || sgn !== T.bendDir) T.quiet += dt; else T.quiet = 0;
     if(T.quiet > 1.0){
       T.inBend = false;
-      if(T.acc >= 110 && T.acc <= 270){
-        if(!T.dir) T.dir = T.bendDir;                              // schaatsrichting vastleggen
-        T.bends++; T.lastBend = now;
-        if(T.bends % 2 === 0) addLap(now, 'turn');
-      }
+      if(T.acc >= 110) bendDone(now);
     }
   }
   turnStatus();
 }
+function bendDone(now){
+  if(!T.dir) T.dir = T.bendDir;                                    // schaatsrichting vastleggen
+  T.bends++; T.lastBend = now;
+  if(navigator.vibrate) navigator.vibrate(40);
+  if(T.bends % 2 === 0) addLap(now, 'turn');
+}
 let turnShown = 0;
 function turnStatus(){
   if(Date.now() - turnShown < 300 && !T.inBend) return; turnShown = Date.now();
-  const half = T.bends % 2 ? 'halve ronde' : 'recht stuk';
-  gpsStatus(T.inBend ? `bocht ${Math.round(T.acc)}°` : half, T.inBend ? 'var(--best)' : 'var(--go)');
+  gpsStatus(`${Math.round(T.s)}°/s · ↻${Math.round(Math.abs(T.total))}° · bocht ${T.bends}`, T.inBend ? 'var(--best)' : 'var(--go)');
 }
 function onMotion(e){
   const r = e.rotationRate, a = e.accelerationIncludingGravity;
@@ -246,7 +249,8 @@ function addLap(t, src){
   if(!S.running) return;
   const prev = S.laps.at(-1) || S.start;
   det = freshDet();
-  if((src === 'gps' || src === 'turn') && t - prev < MINLAP) return;
+  if(src === 'gps' && t - prev < MINLAP) return;
+  if(src === 'turn' && t - prev < 8000) return;
   if(t - prev < 3000) return;               // dubbele tik negeren
   S.laps.push(t); save(); render();
   if(navigator.vibrate) navigator.vibrate(150);
@@ -275,7 +279,10 @@ async function clearNotify(){
 
 /* ---------- Scherm aan houden ---------- */
 async function keepAwake(){ try{ if('wakeLock' in navigator && S.running) wake = await navigator.wakeLock.request('screen'); }catch(e){} }
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') keepAwake(); });
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible'){ keepAwake(); if(S.running && S.mode === 'turn' && T.wasHidden){ T.wasHidden = false; T.lastT = 0; msg('Het scherm was uit: dan telt de draaisensor niet. Laat het scherm aan en gebruik 🔒 Vergrendel.'); } }
+  else if(S.running && S.mode === 'turn') T.wasHidden = true;
+});
 
 /* ---------- Knoppen ---------- */
 $('startBtn').onclick = async () => {
