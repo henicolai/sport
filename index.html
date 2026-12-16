@@ -224,25 +224,64 @@ function bendDone(now){
 let turnShown = 0;
 function turnStatus(){
   if(Date.now() - turnShown < 300 && !T.inBend) return; turnShown = Date.now();
-  gpsStatus(`${Math.round(T.s)}°/s · ↻${Math.round(Math.abs(T.total))}° · bocht ${T.bends}`, T.inBend ? 'var(--best)' : 'var(--go)');
+  gpsStatus(`${SENS.src === 'kompas' ? 'K ' : ''}${Math.round(T.s)}°/s · ↻${Math.round(Math.abs(T.total))}° · bocht ${T.bends}`, T.inBend ? 'var(--best)' : 'var(--go)');
 }
+let SENS = {ev:0, gyroOK:false, lastGyro:0, ori:0, oriLast:null, oriT:0, src:''};
 function onMotion(e){
+  SENS.ev++;
   const r = e.rotationRate, a = e.accelerationIncludingGravity;
   if(!r || !a || r.alpha == null || a.x == null) return;
-  const now = Date.now(), dt = T.lastT ? (now - T.lastT)/1000 : 0; T.lastT = now;
+  if(Math.abs(r.alpha) + Math.abs(r.beta) + Math.abs(r.gamma) > 0.3) SENS.gyroOK = true;
+  if(!SENS.gyroOK) return;                                        // geen echte gyroscoop: kompas gebruiken
+  const now = Date.now(), dt = SENS.lastGyro ? (now - SENS.lastGyro)/1000 : 0; SENS.lastGyro = now; T.lastT = now;
   if(!S.running || S.mode !== 'turn') return;
+  SENS.src = 'gyro';
   turnStep(r.beta, r.gamma, r.alpha, a.x, a.y, a.z, dt, now);
 }
-async function startTurn(){
-  if(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission){
-    try{ if(await DeviceMotionEvent.requestPermission() !== 'granted'){ msg('Geen toegang tot bewegingssensor.'); return; } }catch(e){}
-  }
-  T = freshTurn();
-  if(!motionOn){ window.addEventListener('devicemotion', onMotion); motionOn = true; }
-  gpsStatus('sensor aan', 'var(--go)');
-  setTimeout(() => { if(S.running && S.mode === 'turn' && !T.lastT){ gpsStatus('geen sensor', 'var(--stop)'); msg('Deze telefoon geeft geen draaisensor door. Kies Handmatig.'); } }, 3000);
+/* Reserve zonder gyroscoop: kompasrichting (draaiing rond de verticaal uit de oriëntatie) */
+function azimuth(al, be, ga){
+  const d = Math.PI/180, [ca, sa, cb, sb, cg, sg] = [Math.cos(al*d), Math.sin(al*d), Math.cos(be*d), Math.sin(be*d), Math.cos(ga*d), Math.sin(ga*d)];
+  // kolommen van R = Rz(α)·Rx(β)·Ry(γ): toestelassen in aardcoördinaten
+  const X = [ca*cg - sa*sb*sg, sa*cg + ca*sb*sg, -cb*sg], Y = [-sa*cb, ca*cb, sb], Z = [ca*sg + sa*sb*cg, sa*sg - ca*sb*cg, cb*cg];
+  const c = [X, Y, Z].sort((p, q) => Math.abs(p[2]) - Math.abs(q[2]))[0];   // meest horizontale as
+  return Math.atan2(c[1], c[0]) / d;
 }
-function stopTurn(){ if(motionOn){ window.removeEventListener('devicemotion', onMotion); motionOn = false; } T = freshTurn(); }
+function onOrient(e){
+  if(e.alpha == null) return;
+  SENS.ori++;
+  const now = Date.now();
+  if(SENS.gyroOK && now - SENS.lastGyro < 2000) return;
+  const az = azimuth(e.alpha, e.beta || 0, e.gamma || 0);
+  if(SENS.oriLast == null){ SENS.oriLast = az; SENS.oriT = now; return; }
+  let dA = az - SENS.oriLast; if(dA > 180) dA -= 360; if(dA < -180) dA += 360;
+  const dt = (now - SENS.oriT)/1000; SENS.oriLast = az; SENS.oriT = now; T.lastT = now;
+  if(!S.running || S.mode !== 'turn' || !(dt > 0)) return;
+  SENS.src = 'kompas';
+  turnStep(0, 0, dA/dt, 0, 0, 9.8, dt, now);
+}
+async function startTurn(){
+  for(const E of [typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent, typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent]){
+    if(E && E.requestPermission){ try{ await E.requestPermission(); }catch(e){} }
+  }
+  T = freshTurn(); SENS.oriLast = null;
+  if(!motionOn){
+    window.addEventListener('devicemotion', onMotion);
+    window.addEventListener('ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation', onOrient);
+    motionOn = true;
+  }
+  gpsStatus('sensor aan', 'var(--go)');
+  setTimeout(() => {
+    if(!(S.running && S.mode === 'turn')) return;
+    if(!T.lastT){ gpsStatus('geen sensor', 'var(--stop)');
+      msg(`Telefoon geeft geen bruikbare sensor door (beweging ${SENS.ev}, richting ${SENS.ori}). Kies Handmatig.`); }
+    else msg(`Sensor: ${SENS.gyroOK ? 'gyroscoop' : 'kompas (geen gyroscoop gevonden)'}. Start net ná een bocht, scherm aan, tik 🔒 Vergrendel.`);
+  }, 3000);
+}
+function stopTurn(){
+  if(motionOn){ window.removeEventListener('devicemotion', onMotion);
+    window.removeEventListener('deviceorientationabsolute', onOrient); window.removeEventListener('deviceorientation', onOrient); motionOn = false; }
+  T = freshTurn();
+}
 
 /* ---------- Rondes ---------- */
 function addLap(t, src){
@@ -280,7 +319,7 @@ async function clearNotify(){
 /* ---------- Scherm aan houden ---------- */
 async function keepAwake(){ try{ if('wakeLock' in navigator && S.running) wake = await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange', () => {
-  if(document.visibilityState === 'visible'){ keepAwake(); if(S.running && S.mode === 'turn' && T.wasHidden){ T.wasHidden = false; T.lastT = 0; msg('Het scherm was uit: dan telt de draaisensor niet. Laat het scherm aan en gebruik 🔒 Vergrendel.'); } }
+  if(document.visibilityState === 'visible'){ keepAwake(); if(S.running && S.mode === 'turn' && T.wasHidden){ T.wasHidden = false; SENS.lastGyro = 0; SENS.oriLast = null; msg('Het scherm was uit: dan telt de draaisensor niet. Laat het scherm aan en gebruik 🔒 Vergrendel.'); } }
   else if(S.running && S.mode === 'turn') T.wasHidden = true;
 });
 
@@ -298,7 +337,7 @@ $('startBtn').onclick = async () => {
   S = Object.assign(S, {running:true, start:Date.now(), stop:null, laps:[], finish:null});
   det = freshDet(); save();
   if(S.mode === 'gps'){ startGps(); msg('Start op de finishlijn — die wordt je meetpunt.'); }
-  else if(S.mode === 'turn'){ await startTurn(); msg('Start net ná een bocht. Telefoon vast in je zak, scherm aan, tik 🔒 Vergrendel.'); }
+  else if(S.mode === 'turn'){ await startTurn(); msg('Sensor wordt gecontroleerd…'); }
   else msg('Tik Ronde +1 hier of op je horloge.');
   keepAwake(); render(); notify();
 };
