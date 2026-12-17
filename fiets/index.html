@@ -193,6 +193,7 @@
   <button class="small on" id="followBtn">◎ Volgen</button>
   <button class="small" id="headBtn">🧭 Rijrichting</button>
   <button class="small" id="voiceBtn">🔊 Stem</button>
+  <button class="small" id="voicePick">🗣️ Andere stem</button>
   <button class="small" id="bigBtn">⤢ Grote kaart</button>
   <button class="small" id="fsBtn">⛶ Volledig scherm</button>
   <button class="small" id="mapBtn">Kaart verbergen</button>
@@ -670,14 +671,21 @@ setInterval(() => { $('time').textContent = hms(elapsed()); renderMini(); if(Dat
 
 /* ---------- Gesproken aanwijzingen ---------- */
 const canSpeak = 'speechSynthesis' in window;
-let nlVoice = null, turnSpoken = {idx:-1, st:0};
-function pickVoice(){ const vs = speechSynthesis.getVoices();
-  nlVoice = vs.find(v => /^nl[-_]NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null; }
+let nlVoice = null, nlVoices = [], turnSpoken = {idx:-1, st:0};
+function voiceScore(v){                                    // duidelijkste stem eerst: online/Google/verbeterd, nl-NL boven nl-BE
+  return (/^nl[-_]NL/i.test(v.lang) ? 4 : 0) + (v.localService === false ? 3 : 0) + (/google/i.test(v.name) ? 2 : 0)
+       + (/enhanced|premium|verbeterd|natural|neural/i.test(v.name) ? 3 : 0); }
+function pickVoice(){
+  nlVoices = speechSynthesis.getVoices().filter(v => /^nl/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a));
+  nlVoice = nlVoices.find(v => v.name === S.voiceName) || nlVoices[0] || null;
+  if(typeof $ === 'function' && $('voicePick')) $('voicePick').style.display = canSpeak && nlVoices.length > 1 ? '' : 'none';
+}
 if(canSpeak){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function say(t, now){
   if(!canSpeak || !S.voice || !t) return;
   if(now) speechSynthesis.cancel();                       // dringende aanwijzing gaat voor
-  const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if(nlVoice) u.voice = nlVoice; u.rate = 1.05;
+  const u = new SpeechSynthesisUtterance(t); u.lang = nlVoice ? nlVoice.lang : 'nl-NL'; if(nlVoice) u.voice = nlVoice;
+  u.rate = 0.92; u.pitch = 1; u.volume = 1;                // iets rustiger = beter verstaanbaar in de wind
   speechSynthesis.speak(u);
 }
 function spokenM(m){ return (m < 100 ? Math.round(m/10)*10 : Math.round(m/50)*50) + ' meter'; }
@@ -693,10 +701,10 @@ function speakNav(n){
   if(st < 1 && n.m > 40 && n.m < 200){                    // vooraankondiging
     turnSpoken = {idx:n.idx, st:1};
     const nx = d.turns[n.idx + 1], then = nx && nx.at - d.turns[n.idx].at < 60 ? `, en daarna meteen ${spokenTurn(turnName(nx.ang))}` : '';
-    say(`Over ${spokenM(n.m)} ${spokenTurn(n.label)}${then}`);
+    say(`Over ${spokenM(n.m)}, ${spokenTurn(n.label)}${then}.`);
   } else if(st < 2 && n.m <= 40){                         // nu afslaan
     turnSpoken = {idx:n.idx, st:2};
-    say(n.label === 'Keren' ? 'Nu omkeren' : `Nu ${spokenTurn(n.label)}`, true);
+    say(n.label === 'Keren' ? 'Nu, omkeren.' : `Nu, ${spokenTurn(n.label)}.`, true);
   }
 }
 function speakKp(kps){
@@ -708,6 +716,13 @@ function setVoice(on){ S.voice = on; [$('voiceBtn'), $('voice2')].forEach(b => b
   $('voiceBtn').textContent = on ? '🔊 Stem aan' : '🔇 Stem uit'; $('voice2').textContent = on ? '🔊' : '🔇';
   if(!canSpeak) $('voiceBtn').style.display = $('voice2').style.display = 'none';
   save(true); }
+function nextVoice(){
+  if(!nlVoices.length) return;
+  const i = nlVoices.indexOf(nlVoice); nlVoice = nlVoices[(i + 1) % nlVoices.length]; S.voiceName = nlVoice.name; save(true);
+  if(!S.voice) setVoice(true);
+  speechSynthesis.cancel(); say(`Stem ${nlVoices.indexOf(nlVoice) + 1} van ${nlVoices.length}. Over 150 meter, rechtsaf.`);
+  msg('Stem: ' + nlVoice.name);
+}
 function toggleVoice(){ if(canSpeak) speechSynthesis.cancel(); setVoice(!S.voice); say('Gesproken aanwijzingen aan'); }
 
 /* ---------- Melding → Galaxy Watch ---------- */
@@ -770,6 +785,7 @@ $('head2').onclick = () => setHeadUp(!S.headUp);
 $('altBtn').onclick = () => setAlt(!S.showAlt);
 $('voiceBtn').onclick = toggleVoice;
 $('voice2').onclick = toggleVoice;
+$('voicePick').onclick = nextVoice;
 $('bigBtn').onclick = () => setBig(true);
 /* Volledig scherm: verbergt adresbalk en Chrome-knoppen */
 const inApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
@@ -819,7 +835,7 @@ if('serviceWorker' in navigator){
 }
 
 /* Start */
-setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); setVoice(S.voice); knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
+setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); setVoice(S.voice); if(canSpeak) pickVoice(); else $('voicePick').style.display = 'none'; knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
 startGps();                                    // gps meteen aan, zodat de kaart je positie toont
 if(S.status === 'run') keepAwake();
 render();
