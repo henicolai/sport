@@ -96,6 +96,7 @@
   #map.hide{display:none}
   body:not(.alt) .altc{display:none}
   .tools button#headBtn.on,#mini button#head2.on{background:var(--acc);color:#0b2410}
+  .tools button#voiceBtn.on,#mini button#voice2.on{background:var(--acc);color:#0b2410}
   .tools button#altBtn.on{background:var(--acc);color:#0b2410}
   #mapWrap{position:relative}
   #mini{display:none}
@@ -191,6 +192,7 @@
   <button class="small" id="ovBtn">🗺️ Fietsroutes</button>
   <button class="small on" id="followBtn">◎ Volgen</button>
   <button class="small" id="headBtn">🧭 Rijrichting</button>
+  <button class="small" id="voiceBtn">🔊 Stem</button>
   <button class="small" id="bigBtn">⤢ Grote kaart</button>
   <button class="small" id="fsBtn">⛶ Volledig scherm</button>
   <button class="small" id="mapBtn">Kaart verbergen</button>
@@ -210,7 +212,7 @@
 <div id="mapWrap"><div id="map"></div>
   <div id="mini"><div id="miniTxt"><div class="mt"><b id="miniV">0,0</b><small> km/u</small><div id="miniSub">0,00 km</div></div>
     <div class="nav" id="miniNav"><div id="miniArrow"></div><div class="navDist" id="miniNavDist"></div></div></div>
-    <button class="small" id="ovBtn2">🗺️</button><button class="small" id="follow2">◎</button><button class="small" id="head2">🧭</button>
+    <button class="small" id="ovBtn2">🗺️</button><button class="small" id="follow2">◎</button><button class="small" id="head2">🧭</button><button class="small" id="voice2">🔊</button>
     <button class="small" id="miniMain">▶</button><button class="small" id="bigClose">✕</button></div>
 </div>
 
@@ -226,7 +228,7 @@ const KEY = 'fietsteller-v1', TAG = 'fietsteller';
 const MAXACC = 30, MOVING = 0.8;            // m/s ≈ 3 km/u: daaronder sta je stil
 
 let S = Object.assign({status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0,
-  track:[], dest:null, overlay:true, mapHidden:false, showAlt:false, headUp:true}, load() || {});
+  track:[], dest:null, overlay:true, mapHidden:false, showAlt:false, headUp:true, voice:true}, load() || {});
 let geoId = null, wake = null, last = null, lastT = null, curV = 0, lastMoveAt = 0, pos = null, lastSave = 0, lastNotify = 0;
 
 function save(force){ if(!force && Date.now() - lastSave < 5000) return; lastSave = Date.now();
@@ -430,7 +432,9 @@ async function planRoute(reroute){                // reroute: true = van route a
     const g = await (await fetch(u)).json();
     const route = g.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for(let i=1;i<route.length;i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
-    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; save(true); msg(reroute === true ? 'Route herberekend.' : '');
+    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; turnSpoken = {idx:-1, st:0}; S.dest.arrived = false; save(true); msg(reroute === true ? 'Route herberekend.' : '');
+    if(reroute === true) say('Route herberekend');
+    else if(reroute !== 'plan') say(`Route berekend: ${spokenKm(cum.at(-1))}`);
     if(reroute === true){ if(navigator.vibrate) navigator.vibrate([150, 100, 150]); notify(true); }
   }catch(e){ if(!reroute){ S.dest.route = null; msg('Geen route gevonden — ik toon de afstand hemelsbreed.'); } else msg('Herberekenen mislukt — probeer het zo opnieuw.'); }
   finally { replanning = false; offCount = 0; }
@@ -507,6 +511,7 @@ function renderNav(){
   $('navDist').textContent = txt; $('miniNavDist').textContent = txt;
   const near = n.idx >= 0 && n.m < 50;
   $('nav').classList.toggle('near', near); $('miniNav').classList.toggle('near', near);
+  if(S.status === 'run') speakNav(n);
   if(S.status === 'run' && n.idx >= 0 && n.m < 120 && n.m > 20 && turnWarned !== n.idx){   // ~100 m van tevoren: horloge + trillen
     turnWarned = n.idx; if(navigator.vibrate) navigator.vibrate([80, 60, 80]); notify(true, `${n.label} over ${fmtM(n.m)}`);
   }
@@ -581,7 +586,7 @@ function onFix(p){
   if(c.accuracy <= MAXACC) updHeading(c, here);
   if(follow) map.setView(here, Math.max(map.getZoom(), 16), {animate:false});
   gpsStatus(`± ${Math.round(c.accuracy)} m`, c.accuracy <= 10 ? 'var(--go)' : c.accuracy <= MAXACC ? 'var(--warn)' : 'var(--stop)');
-  if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ S.dest.via.shift(); if(S.dest.kps && S.dest.kps.length > 1) S.dest.kps.shift(); save(true); showDest(); }  // knooppunt gepasseerd
+  if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ speakKp(S.dest.kps); S.dest.via.shift(); if(S.dest.kps && S.dest.kps.length > 1) S.dest.kps.shift(); save(true); showDest(); }  // knooppunt gepasseerd
   if(S.dest && !S.dest.route && !S.dest.triedRoute){ S.dest.triedRoute = true; planRoute(); }
   if(c.accuracy > MAXACC){ render(); return; }
 
@@ -663,6 +668,48 @@ function renderMini(){
 }
 setInterval(() => { $('time').textContent = hms(elapsed()); renderMini(); if(Date.now() - lastMoveAt > 5000){ curV = 0; $('speed').innerHTML = '0,0<small> km/u</small>'; } }, 1000);
 
+/* ---------- Gesproken aanwijzingen ---------- */
+const canSpeak = 'speechSynthesis' in window;
+let nlVoice = null, turnSpoken = {idx:-1, st:0};
+function pickVoice(){ const vs = speechSynthesis.getVoices();
+  nlVoice = vs.find(v => /^nl[-_]NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null; }
+if(canSpeak){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t, now){
+  if(!canSpeak || !S.voice || !t) return;
+  if(now) speechSynthesis.cancel();                       // dringende aanwijzing gaat voor
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; if(nlVoice) u.voice = nlVoice; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+function spokenM(m){ return (m < 100 ? Math.round(m/10)*10 : Math.round(m/50)*50) + ' meter'; }
+function spokenKm(m){ return m < 1000 ? spokenM(m) : nl(m/1000, m < 10000 ? 1 : 0).replace(/,0$/, '') + ' kilometer'; }
+function spokenDur(ms){ const s = Math.round(ms/60000), h = Math.floor(s/60), m = s % 60;
+  return (h ? h + ' uur' + (m ? ' en ' : '') : '') + (m || !h ? m + (m === 1 ? ' minuut' : ' minuten') : ''); }
+function spokenTurn(label){ return label === 'Keren' ? 'omkeren' : label.toLowerCase(); }
+function speakNav(n){
+  const d = S.dest;
+  if(n.label === 'Bestemming'){ if(!d.arrived){ d.arrived = true; save(true); say('Je bent op je bestemming', true); } return; }
+  if(n.idx < 0) return;
+  const st = turnSpoken.idx === n.idx ? turnSpoken.st : 0;
+  if(st < 1 && n.m > 40 && n.m < 200){                    // vooraankondiging
+    turnSpoken = {idx:n.idx, st:1};
+    const nx = d.turns[n.idx + 1], then = nx && nx.at - d.turns[n.idx].at < 60 ? `, en daarna meteen ${spokenTurn(turnName(nx.ang))}` : '';
+    say(`Over ${spokenM(n.m)} ${spokenTurn(n.label)}${then}`);
+  } else if(st < 2 && n.m <= 40){                         // nu afslaan
+    turnSpoken = {idx:n.idx, st:2};
+    say(n.label === 'Keren' ? 'Nu omkeren' : `Nu ${spokenTurn(n.label)}`, true);
+  }
+}
+function speakKp(kps){
+  if(S.status !== 'run' || !kps || kps.length < 2) return;
+  const [now, next] = kps;
+  say((now === FREE ? 'Tussenpunt bereikt. ' : `Knooppunt ${now}. `) + (next === FREE ? 'Volg de route naar het volgende punt.' : `Volg nu knooppunt ${next}.`));
+}
+function setVoice(on){ S.voice = on; [$('voiceBtn'), $('voice2')].forEach(b => b.classList.toggle('on', on));
+  $('voiceBtn').textContent = on ? '🔊 Stem aan' : '🔇 Stem uit'; $('voice2').textContent = on ? '🔊' : '🔇';
+  if(!canSpeak) $('voiceBtn').style.display = $('voice2').style.display = 'none';
+  save(true); }
+function toggleVoice(){ if(canSpeak) speechSynthesis.cancel(); setVoice(!S.voice); say('Gesproken aanwijzingen aan'); }
+
 /* ---------- Melding → Galaxy Watch ---------- */
 async function notify(buzz, turnTxt){
   lastNotify = Date.now();
@@ -699,6 +746,8 @@ function cmd(c){
     if(c === 'stop'){ try{ wake && wake.release(); }catch(e){} wake = null; }
   }
   save(true); render(); notify(true);
+  say(S.status === 'run' ? (c === 'start' ? 'Rit gestart' : 'Rit hervat') : S.status === 'pause' ? 'Pauze'
+      : `Rit gestopt. ${spokenKm(S.dist)} in ${spokenDur(S.elapsed)}`);
   if(navigator.vibrate) navigator.vibrate(120);
 }
 $('mainBtn').onclick = async () => {
@@ -719,6 +768,8 @@ function setAlt(on){ S.showAlt = on; document.body.classList.toggle('alt', on); 
 $('headBtn').onclick = () => setHeadUp(!S.headUp);
 $('head2').onclick = () => setHeadUp(!S.headUp);
 $('altBtn').onclick = () => setAlt(!S.showAlt);
+$('voiceBtn').onclick = toggleVoice;
+$('voice2').onclick = toggleVoice;
 $('bigBtn').onclick = () => setBig(true);
 /* Volledig scherm: verbergt adresbalk en Chrome-knoppen */
 const inApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
@@ -768,7 +819,7 @@ if('serviceWorker' in navigator){
 }
 
 /* Start */
-setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
+setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); setVoice(S.voice); knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
 startGps();                                    // gps meteen aan, zodat de kaart je positie toont
 if(S.status === 'run') keepAwake();
 render();
