@@ -434,8 +434,8 @@ async function planRoute(reroute){                // reroute: true = van route a
     const route = g.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for(let i=1;i<route.length;i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
     Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; turnSpoken = {idx:-1, st:0}; S.dest.arrived = false; save(true); msg(reroute === true ? 'Route herberekend.' : '');
-    if(reroute === true) say('Route herberekend');
-    else if(reroute !== 'plan') say(`Route berekend: ${spokenKm(cum.at(-1))}`);
+    if(reroute === true) speak([{c:'herber', t:'Route herberekend.'}]);
+    else if(reroute !== 'plan') speak([{c:'berekend', t:'Route berekend.'}]);
     if(reroute === true){ if(navigator.vibrate) navigator.vibrate([150, 100, 150]); notify(true); }
   }catch(e){ if(!reroute){ S.dest.route = null; msg('Geen route gevonden — ik toon de afstand hemelsbreed.'); } else msg('Herberekenen mislukt — probeer het zo opnieuw.'); }
   finally { replanning = false; offCount = 0; }
@@ -678,52 +678,79 @@ function voiceScore(v){                                    // duidelijkste stem 
 function pickVoice(){
   nlVoices = speechSynthesis.getVoices().filter(v => /^nl/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a));
   nlVoice = nlVoices.find(v => v.name === S.voiceName) || nlVoices[0] || null;
-  if(typeof $ === 'function' && $('voicePick')) $('voicePick').style.display = canSpeak && nlVoices.length > 1 ? '' : 'none';
 }
 if(canSpeak){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function say(t, now){
-  if(!canSpeak || !S.voice || !t) return;
-  if(now) speechSynthesis.cancel();                       // dringende aanwijzing gaat voor
-  const u = new SpeechSynthesisUtterance(t); u.lang = nlVoice ? nlVoice.lang : 'nl-NL'; if(nlVoice) u.voice = nlVoice;
-  u.rate = 0.92; u.pitch = 1; u.volume = 1;                // iets rustiger = beter verstaanbaar in de wind
-  speechSynthesis.speak(u);
+/* Stem Ciska (ElevenLabs, vooraf ingesproken in stem/*.mp3); anders de telefoonstem.
+   Een deel is {c:'bestandsnaam', t:'tekst'} of alleen tekst; zonder bestand (of als het niet lukt) spreekt de telefoon de tekst. */
+const CISKA = 'ciska', au = new Audio(); au.preload = 'auto';
+let spQ = [], spBusy = false, spTok = 0;
+function useCiska(){ return !S.voiceName || S.voiceName === CISKA; }
+function speak(parts, now){
+  if(!S.voice) return;
+  parts = parts.filter(Boolean).map(p => typeof p === 'string' ? {t:p} : p);
+  if(now){ spQ = []; spTok++; spBusy = false; try{ au.pause(); }catch(e){} if(canSpeak) speechSynthesis.cancel(); }
+  spQ.push(...parts); if(!spBusy) spNext();
 }
+function spNext(){
+  const p = spQ.shift(); if(!p){ spBusy = false; return; }
+  spBusy = true; const my = ++spTok;
+  const done = () => { if(my === spTok) spNext(); };
+  let fell = false;
+  const tts = () => {
+    if(fell || my !== spTok) return; fell = true;
+    if(!canSpeak || !p.t) return done();
+    const u = new SpeechSynthesisUtterance(p.t); u.lang = nlVoice ? nlVoice.lang : 'nl-NL'; if(nlVoice) u.voice = nlVoice;
+    u.rate = 0.92; u.volume = 1; u.onend = u.onerror = done; speechSynthesis.speak(u);
+    setTimeout(done, 1500 + p.t.length * 120);               // vangnet als onend niet komt
+  };
+  if(p.c && useCiska()){
+    au.onended = done; au.onerror = tts; au.src = 'stem/' + p.c + '.mp3';
+    au.play().catch(tts); setTimeout(done, 8000);
+  } else tts();
+}
+function say(t, now){ speak([t], now); }
 function spokenM(m){ return (m < 100 ? Math.round(m/10)*10 : Math.round(m/50)*50) + ' meter'; }
 function spokenKm(m){ return m < 1000 ? spokenM(m) : nl(m/1000, m < 10000 ? 1 : 0).replace(/,0$/, '') + ' kilometer'; }
 function spokenDur(ms){ const s = Math.round(ms/60000), h = Math.floor(s/60), m = s % 60;
   return (h ? h + ' uur' + (m ? ' en ' : '') : '') + (m || !h ? m + (m === 1 ? ' minuut' : ' minuten') : ''); }
 function spokenTurn(label){ return label === 'Keren' ? 'omkeren' : label.toLowerCase(); }
+const TURNKEY = {'Rechtsaf':'r', 'Linksaf':'l', 'Flauw rechts':'fr', 'Flauw links':'fl', 'Scherp rechts':'sr', 'Scherp links':'sl', 'Keren':'keer'};
+function kpNum(r){ return /^\d+$/.test(r) && +r >= 1 && +r <= 99 ? +r : null; }
 function speakNav(n){
   const d = S.dest;
-  if(n.label === 'Bestemming'){ if(!d.arrived){ d.arrived = true; save(true); say('Je bent op je bestemming', true); } return; }
+  if(n.label === 'Bestemming'){ if(!d.arrived){ d.arrived = true; save(true); speak([{c:'best', t:'Je bent op je bestemming'}], true); } return; }
   if(n.idx < 0) return;
   const st = turnSpoken.idx === n.idx ? turnSpoken.st : 0;
   if(st < 1 && n.m > 40 && n.m < 200){                    // vooraankondiging
     turnSpoken = {idx:n.idx, st:1};
-    const nx = d.turns[n.idx + 1], then = nx && nx.at - d.turns[n.idx].at < 60 ? `, en daarna meteen ${spokenTurn(turnName(nx.ang))}` : '';
-    say(`Over ${spokenM(n.m)}, ${spokenTurn(n.label)}${then}.`);
+    const nx = d.turns[n.idx + 1], nxl = nx && nx.at - d.turns[n.idx].at < 60 ? turnName(nx.ang) : null;
+    const D = Math.min(200, Math.max(50, Math.round(n.m/50)*50));
+    speak([{c:`over-${D}-${TURNKEY[n.label]}`, t:`Over ${spokenM(n.m)}, ${spokenTurn(n.label)}.`},
+           nxl && TURNKEY[nxl] ? {c:'daarna-' + TURNKEY[nxl], t:`En daarna meteen ${spokenTurn(nxl)}.`} : null]);
   } else if(st < 2 && n.m <= 40){                         // nu afslaan
     turnSpoken = {idx:n.idx, st:2};
-    say(n.label === 'Keren' ? 'Nu, omkeren.' : `Nu, ${spokenTurn(n.label)}.`, true);
+    speak([{c:'nu-' + TURNKEY[n.label], t:`Nu, ${spokenTurn(n.label)}.`}], true);
   }
 }
 function speakKp(kps){
   if(S.status !== 'run' || !kps || kps.length < 2) return;
   const [now, next] = kps;
-  say((now === FREE ? 'Tussenpunt bereikt. ' : `Knooppunt ${now}. `) + (next === FREE ? 'Volg de route naar het volgende punt.' : `Volg nu knooppunt ${next}.`));
+  speak([now === FREE ? {c:'tussen', t:'Tussenpunt bereikt.'} : {c: kpNum(now) ? 'kp-' + kpNum(now) : null, t:`Knooppunt ${now}.`},
+         next === FREE ? {c:'volgpunt', t:'Volg de route naar het volgende punt.'} : {c: kpNum(next) ? 'volg-' + kpNum(next) : null, t:`Volg nu knooppunt ${next}.`}]);
 }
 function setVoice(on){ S.voice = on; [$('voiceBtn'), $('voice2')].forEach(b => b.classList.toggle('on', on));
   $('voiceBtn').textContent = on ? '🔊 Stem aan' : '🔇 Stem uit'; $('voice2').textContent = on ? '🔊' : '🔇';
-  if(!canSpeak) $('voiceBtn').style.display = $('voice2').style.display = 'none';
   save(true); }
-function nextVoice(){
-  if(!nlVoices.length) return;
-  const i = nlVoices.indexOf(nlVoice); nlVoice = nlVoices[(i + 1) % nlVoices.length]; S.voiceName = nlVoice.name; save(true);
+function nextVoice(){                                     // Ciska → telefoonstemmen → Ciska …
+  const list = [CISKA].concat(nlVoices.map(v => v.name));
+  const i = list.indexOf(useCiska() ? CISKA : S.voiceName);
+  S.voiceName = list[(i + 1) % list.length]; save(true);
+  if(!useCiska()) nlVoice = nlVoices.find(v => v.name === S.voiceName) || nlVoice;
   if(!S.voice) setVoice(true);
-  speechSynthesis.cancel(); say(`Stem ${nlVoices.indexOf(nlVoice) + 1} van ${nlVoices.length}. Over 150 meter, rechtsaf.`);
-  msg('Stem: ' + nlVoice.name);
+  speak([{c:'over-150-r', t:'Over 150 meter, rechtsaf.'}], true);
+  msg('Stem: ' + (useCiska() ? 'Ciska (ElevenLabs)' : S.voiceName));
 }
-function toggleVoice(){ if(canSpeak) speechSynthesis.cancel(); setVoice(!S.voice); say('Gesproken aanwijzingen aan'); }
+function toggleVoice(){ setVoice(!S.voice); if(S.voice) speak([{c:'aan', t:'Gesproken aanwijzingen aan.'}], true); else { spQ = []; try{ au.pause(); }catch(e){} if(canSpeak) speechSynthesis.cancel(); } }
 
 /* ---------- Melding → Galaxy Watch ---------- */
 async function notify(buzz, turnTxt){
@@ -761,8 +788,9 @@ function cmd(c){
     if(c === 'stop'){ try{ wake && wake.release(); }catch(e){} wake = null; }
   }
   save(true); render(); notify(true);
-  say(S.status === 'run' ? (c === 'start' ? 'Rit gestart' : 'Rit hervat') : S.status === 'pause' ? 'Pauze'
-      : `Rit gestopt. ${spokenKm(S.dist)} in ${spokenDur(S.elapsed)}`);
+  speak(S.status === 'run' ? [c === 'start' ? {c:'start', t:'Rit gestart.'} : {c:'hervat', t:'Rit hervat.'}]
+      : S.status === 'pause' ? [{c:'pauze', t:'Pauze.'}]
+      : [{c:'stop', t:'Rit gestopt.'}, `${spokenKm(S.dist)} in ${spokenDur(S.elapsed)}`], true);
   if(navigator.vibrate) navigator.vibrate(120);
 }
 $('mainBtn').onclick = async () => {
@@ -835,7 +863,8 @@ if('serviceWorker' in navigator){
 }
 
 /* Start */
-setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); setVoice(S.voice); if(canSpeak) pickVoice(); else $('voicePick').style.display = 'none'; knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
+setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); if(S.stemV !== 2){ S.stemV = 2; S.voiceName = CISKA; S.voice = true; }   // nieuwe stem Ciska standaard
+setVoice(S.voice); if(canSpeak) pickVoice(); knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
 startGps();                                    // gps meteen aan, zodat de kaart je positie toont
 if(S.status === 'run') keepAwake();
 render();
