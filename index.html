@@ -8,6 +8,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
+  #help{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;display:none;line-height:1.5;font-size:16px;
+        padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 24px)}
+  body.help #help{display:block}
+  #help .hh{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:10px;padding:6px 0 10px;border-bottom:1px solid var(--line)}
+  #help .hh button{background:var(--ice);color:#06202e;border:0;font-weight:650;font-size:16px;padding:8px 14px;border-radius:10px}
+  #help h2{font-size:17px;margin:20px 0 6px;color:var(--ice)}
+  #help ul,#help ol{margin:6px 0;padding-left:22px} #help ol{list-style:decimal} #help ul{list-style:disc} #help li{display:list-item;margin:6px 0;padding:0;border:0;font-size:16px} #help p{margin:6px 0} #help b{color:#fff}
   :root{--bg:#0b1620;--card:#13232f;--line:#22394a;--txt:#eaf4fb;--dim:#8aa6b8;--ice:#7fd3ff;--go:#3ddc97;--stop:#ff6b6b;--best:#ffd166}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -55,7 +62,7 @@
 </head>
 <body>
 <header>
-  <h1>⛸️ Schaatsrondjes <a href="fiets/" style="color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:8px">🚲 fietsen</a> <a href="pont/" style="color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:6px">⛴️ pont</a></h1>
+  <h1>⛸️ Schaatsrondjes <a href="fiets/" style="color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:8px">🚲 fietsen</a> <a href="pont/" style="color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:6px">⛴️ pont</a> <a href="#" id="helpBtn" title="Handleiding" style="text-decoration:none;font-size:15px;margin-left:6px">❓</a></h1>
   <div id="gps"><i></i><span>gps uit</span></div>
 </header>
 
@@ -95,6 +102,36 @@
 
 <ol id="list"></ol>
 
+<div id="help">
+<div class="hh"><button id="helpClose">◀ Terug</button><b style="font-size:19px">Handleiding</b></div>
+<p style="color:var(--dim);margin-top:12px">Schaatsrondjes telt je rondjes op de ijsbaan en toont afstand en rondetijden, op je telefoon en op je Galaxy Watch.</p>
+<h2>Starten</h2>
+<ol>
+<li>Kies hoe er geteld wordt: <b>Automatisch (gps)</b>, <b>Draaisensor (binnen)</b> of <b>Handmatig</b>.</li>
+<li>Controleer de <b>rondelengte</b> (standaard 400 m).</li>
+<li>Druk op <b>Start</b>. Sta meldingen toe: dan verschijnt de stand op je horloge.</li>
+<li>Tik <b>🔒 Vergrendel</b> zodat je niets per ongeluk aanraakt. Ontgrendelen: houd de knop ingedrukt.</li>
+<li>Klaar? Druk op <b>Stop</b>.</li>
+</ol>
+<h2>Drie manieren van tellen</h2>
+<ul>
+<li><b>Automatisch (gps):</b> voor de buitenbaan. Je startpunt wordt de finish; elke keer dat je daar weer langskomt telt een ronde. Verplaatsen kan met <b>📍 Finish hier</b>.</li>
+<li><b>Draaisensor (binnen):</b> voor een overdekte baan, waar gps niet werkt. Twee bochten is één ronde. Start net ná een bocht, stop de telefoon vast in je zak en laat het scherm aan. Rechtsboven zie je draaisnelheid, gedraaide graden en het aantal bochten.</li>
+<li><b>Handmatig:</b> tik <b>Ronde +1</b> op je telefoon of in de melding op je horloge.</li>
+</ul>
+<h2>Corrigeren</h2>
+<ul>
+<li><b>↶ Laatste ronde weg</b> haalt een ronde te veel weg.</li>
+<li><b>Ronde +1</b> werkt in elke stand, ook naast gps of draaisensor.</li>
+<li><b>Wissen</b> (twee keer tikken) wist alle rondjes.</li>
+</ul>
+<h2>Tips</h2>
+<ul>
+<li>Laat het scherm aan: met het scherm uit stoppen gps en draaisensor.</li>
+<li>Telt de draaisensor niet, kijk dan onder de knoppen welke sensor er meet. Staat er 'geen sensor', zet in Chrome bij Site-instellingen de bewegingssensoren aan.</li>
+<li>Op een iPhone werkt de app, maar de melding op een Apple Watch niet.</li>
+</ul>
+</div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
 
 <script>
@@ -380,6 +417,9 @@ $('startBtn').onclick = async () => {
 };
 $('lapBtn').onclick = () => addLap(Date.now(), 'manual');
 $('undoBtn').onclick = () => { if(S.laps.length){ S.laps.pop(); save(); render(); notify(!S.running); } };
+$('helpBtn').onclick = e => { e.preventDefault(); document.body.classList.add('help'); $('help').scrollTop = 0; history.pushState({help:1}, ''); };
+$('helpClose').onclick = () => history.state && history.state.help ? history.back() : document.body.classList.remove('help');
+window.addEventListener('popstate', () => document.body.classList.remove('help'));
 $('finishBtn').onclick = () => {
   if(!lastFix){ msg('Nog geen gps-positie.'); return; }
   S.finish = {lat:lastFix.lat, lon:lastFix.lon}; det = freshDet(); save(); msg('Finishlijn verplaatst naar hier.');
