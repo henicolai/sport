@@ -1,5 +1,5 @@
-const CACHE = 'golfmeter-v12';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+const CACHE = 'golfmeter-v13';
+const FILES = ['./', 'index.html', 'hulp.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
 self.addEventListener('install', e => {
