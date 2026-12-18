@@ -43,6 +43,7 @@
   #lapBtn{grid-column:1/-1;background:var(--ice);color:#04263a;font-size:26px;padding:26px 10px}
   #lapBtn:disabled{opacity:.35}
   .small{font-size:15px;padding:12px 8px}
+  #sayBtn.on{background:var(--ice);color:#06202e}
   .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;margin-top:12px}
   .seg button{flex:1;background:none;font-size:14px;padding:10px 6px;border-radius:9px;color:var(--dim)}
   .seg button.on{background:var(--line);color:var(--txt)}
@@ -95,7 +96,8 @@
 <div class="settings">
   <label>Rondelengte <input id="lapLen" type="number" min="50" max="1000" step="1"> m</label>
   <span>· totaal <b id="total">0:00</b></span>
-  <button id="resetBtn" class="small" style="margin-left:auto">Wissen</button>
+  <button id="sayBtn" class="small" style="margin-left:auto">🔊 Stem uit</button>
+  <button id="resetBtn" class="small">Wissen</button>
 </div>
 <div id="msg"></div>
 <div id="diag" style="font-size:12px;color:var(--dim);text-align:center;font-variant-numeric:tabular-nums"></div>
@@ -112,6 +114,7 @@
 <li>Druk op <b>Start</b>. Sta meldingen toe: dan verschijnt de stand op je horloge.</li>
 <li>Tik <b>🔒 Vergrendel</b> zodat je niets per ongeluk aanraakt. Ontgrendelen: houd de knop ingedrukt.</li>
 <li>Klaar? Druk op <b>Stop</b>.</li>
+<li>Met <b>🔊 Stem aan</b> hoor je na elke ronde het aantal rondjes en je rondetijd, en ook als het je snelste ronde is.</li>
 </ol>
 <h2>Drie manieren van tellen</h2>
 <ul>
@@ -367,8 +370,34 @@ function addLap(t, src){
   if(t - prev < 3000) return;               // dubbele tik negeren
   S.laps.push(t); save(); render();
   if(navigator.vibrate) navigator.vibrate(150);
+  sayLap();
   notify();
 }
+
+/* ---------- Stem: aantal rondjes en tijd laatste ronde ---------- */
+function say(t){
+  if(!S.voice || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL';
+  const v = speechSynthesis.getVoices().find(x => /^nl/i.test(x.lang)); if(v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function spokenTime(ms){
+  const sec = ms / 1000;
+  if(sec < 60) return sec.toFixed(1).replace('.', ',') + ' seconden';
+  const m = Math.floor(sec / 60), r = Math.round(sec - m*60);
+  return `${m} ${m === 1 ? 'minuut' : 'minuten'}${r ? ' ' + r : ''}`;
+}
+function sayLap(){
+  const n = S.laps.length; if(!n) return;
+  const lt = S.laps[n-1] - (n > 1 ? S.laps[n-2] : S.start);
+  const times = S.laps.map((t, i) => t - (i ? S.laps[i-1] : S.start));
+  const best = n > 2 && lt <= Math.min(...times);
+  say(`Ronde ${n}. ${spokenTime(lt)}.${best ? ' Snelste ronde.' : ''}`);
+}
+function voiceBtn(){ $('sayBtn').classList.toggle('on', !!S.voice); $('sayBtn').textContent = S.voice ? '🔊 Stem aan' : '🔊 Stem uit'; }
+$('sayBtn').onclick = () => { S.voice = !S.voice; save(); voiceBtn(); if(S.voice) say(S.laps.length ? `Stem aan. ${S.laps.length} rondjes.` : 'Stem aan.'); else if('speechSynthesis' in window) speechSynthesis.cancel(); };
+voiceBtn();
 
 /* ---------- Melding (wordt gespiegeld naar de Galaxy Watch) ---------- */
 async function notify(final){
