@@ -48,7 +48,7 @@
   #gps{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
   #gps i{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
   #watchBtn,#sayBtn{padding:7px 10px;font-size:15px;border-radius:10px}
-  #sayBtn.on{background:var(--acc);color:#0b2410}
+  #sayBtn.on,#autoBtn.on{background:var(--acc);color:#0b2410}
   #distCard{cursor:pointer}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
   .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
@@ -66,7 +66,8 @@
   button{font:inherit;border:0;border-radius:12px;padding:12px 10px;font-size:16px;font-weight:650;color:var(--txt);background:var(--line)}
   button:active{transform:scale(.98)}
   button.on{background:var(--acc);color:#10260a}
-  .btns{display:grid;grid-template-columns:2fr .8fr 1.2fr;gap:6px;margin-top:6px}
+  .btns{display:grid;grid-template-columns:1.6fr .7fr 1fr 1fr;gap:6px;margin-top:6px}
+  .btns button{padding-left:4px;padding-right:4px;white-space:nowrap}
   #bigBtn{background:var(--acc);color:#10260a}
   #markBtn{background:var(--warn);color:#3a2a00;font-size:18px}
   #shotInfo{margin-top:6px;font-size:15px;color:var(--dim);min-height:20px;text-align:center}
@@ -147,6 +148,7 @@
   <button id="markBtn">📍 Bal hier</button>
   <button id="satBtn" class="on">🛰️</button>
   <button id="bigBtn">⤢ Groot</button>
+  <button id="autoBtn" title="Slagen automatisch tellen">🏌️ Auto</button>
 </div>
 <div id="shotInfo">Tik op 📍 waar je bal ligt, sla, loop naar je bal en tik opnieuw: dan zie je je slaglengte.</div>
 <div class="card" id="scoreCard">
@@ -542,6 +544,79 @@ if(navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', 
   if(e.data.cmd === 'stroke') document.body.classList.contains('ongreen') ? putt() : stroke(1);
   notify(true);
 });
+/* ---------- Slagen automatisch tellen: zwaai herkennen met de draaisensor ----------
+   Telefoon in de broekzak. Een golfzwaai = de heupen draaien snel rond de verticaal
+   (≥ 200°/s, ≥ 50° binnen een halve seconde) terwijl je stilstaat. Lopen draait vooral om
+   een horizontale as en telt dus niet mee. Putts zijn te rustig: die tel je zelf. */
+const SW = {g:null, hist:[], last:0, peak:0, gs:false, gyS:null, lastG:0, on:false, posHist:[]};
+const SW_RATE = 200, SW_SWEEP = 50, SW_GAP = 5000;
+function swStep(wx, wy, wz, ax, ay, az, dt, now){
+  if(!(dt > 0) || dt > 0.5) return;
+  const k = Math.min(1, dt / 1.0);
+  if(!SW.g) SW.g = [ax, ay, az]; else for(let i = 0; i < 3; i++) SW.g[i] += ([ax, ay, az][i] - SW.g[i]) * k;
+  const n = Math.hypot(...SW.g); if(n < 3) return;
+  const yaw = (wx*SW.g[0] + wy*SW.g[1] + wz*SW.g[2]) / n;
+  SW.hist.push([now, yaw, dt]); while(SW.hist.length && now - SW.hist[0][0] > 600) SW.hist.shift();
+  if(Math.abs(yaw) > SW.peak) SW.peak = Math.abs(yaw);
+  if(Math.abs(yaw) < SW_RATE || now - SW.last < SW_GAP) return;
+  const sweep = Math.abs(SW.hist.reduce((a, h) => a + h[1]*h[2], 0));
+  if(sweep < SW_SWEEP) return;
+  if(!standing()) return;
+  if(document.body.classList.contains('ongreen')) return;            // putts tel je zelf
+  SW.last = now; swingHit(Math.round(Math.abs(yaw)));
+}
+function standing(){                                                  // de laatste 8 s minder dan 6 m verplaatst
+  const now = Date.now(), h = SW.posHist.filter(p => now - p[2] < 8000);
+  if(!pos || h.length < 1) return true;                               // geen gps: niet tegenhouden
+  return h.every(p => dist([p[0], p[1]], pos) < 6);
+}
+function swingHit(rate){
+  let info = '';
+  if(pos && S.mark){
+    const d = dist(S.mark, pos);
+    if(d > 3){ (S.shots[key()] = S.shots[key()] || []).push({a:S.mark, b:pos, d, t:Date.now()}); info = ` · vorige slag ${Math.round(d)} m`; }
+  }
+  if(pos) S.mark = pos.slice();
+  stroke(1); drawShots();
+  if(navigator.vibrate) navigator.vibrate([80, 60, 80]);
+  $('shotInfo').innerHTML = `Zwaai herkend (${rate}°/s): slag <b>${S.score[key()]}</b>${info}. Oefenzwaai? Tik −.`;
+  notify(true);
+}
+function swMotion(e){
+  if(!SW.on || SW.gs) return;
+  const r = e.rotationRate, a = e.accelerationIncludingGravity;
+  if(!r || !a || r.alpha == null || a.x == null) return;
+  const now = Date.now(), dt = SW.lastG ? (now - SW.lastG)/1000 : 0; SW.lastG = now;
+  swStep(r.beta, r.gamma, r.alpha, a.x, a.y, a.z, dt, now);
+}
+function swStart(){
+  if(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().catch(() => {});
+  window.addEventListener('devicemotion', swMotion);
+  if(!SW.gyS && typeof Gyroscope !== 'undefined'){
+    try{
+      const gy = new Gyroscope({frequency: 60});
+      const GS = typeof GravitySensor !== 'undefined' ? GravitySensor : (typeof Accelerometer !== 'undefined' ? Accelerometer : null);
+      if(GS){
+        const gr = new GS({frequency: 60}); let last = 0;
+        gy.onreading = () => {
+          if(!SW.on || gr.x == null || gy.x == null) return;
+          SW.gs = true; const d = 180/Math.PI, now = Date.now(), dt = last ? (now - last)/1000 : 0; last = now;
+          swStep(gy.x*d, gy.y*d, gy.z*d, gr.x, gr.y, gr.z, dt, now);
+        };
+        gy.onerror = gr.onerror = () => { SW.gs = false; };
+        gr.start(); gy.start(); SW.gyS = gy;
+      }
+    }catch(e){}
+  }
+  keepAwake();
+}
+function setAuto(on){
+  SW.on = on; S.auto = on; save(); $('autoBtn').classList.toggle('on', on);
+  if(on){ swStart(); msg('Slagen worden automatisch geteld: telefoon in je broekzak, scherm aan. Putts en oefenzwaaien regel je zelf met ＋ putt en −.'); }
+  else { window.removeEventListener('devicemotion', swMotion); msg('Automatisch tellen uit.'); }
+}
+$('autoBtn').onclick = () => setAuto(!SW.on);
+
 /* ---------- Afstand uitspreken ---------- */
 let saidD = null, saidHole = null, stillSince = 0, stillPos = null;
 function nlVoice(){ const v = speechSynthesis.getVoices(); return v.find(x => /^nl[-_]NL/i.test(x.lang)) || v.find(x => /^nl/i.test(x.lang)) || null; }
@@ -586,6 +661,7 @@ function onFix(p){
   if(acc > 40) return;
   pos = [c.latitude, c.longitude]; me.setLatLng(pos); if(!map.hasLayer(me)) me.addTo(map);
   if(!loaded){ loaded = true; loadCourse(pos).then(autoHole); }        // altijd de baan waar je bent
+  SW.posHist.push([pos[0], pos[1], Date.now()]); if(SW.posHist.length > 40) SW.posHist.shift();
   update(); autoSay();
   if(follow){
     const g = greenOf(cur()), bnd = map.getBounds().pad(-0.08);
@@ -619,6 +695,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 setSat(S.sat); showHole();
 $('watchBtn').classList.toggle('on', !!S.watch); $('watchBtn').textContent = S.watch ? '⌚ aan' : '⌚';
 $('sayBtn').classList.toggle('on', !!S.speak);
+if(S.auto){ SW.on = true; $('autoBtn').classList.add('on'); swStart(); }
 </script>
 </body>
 </html>
