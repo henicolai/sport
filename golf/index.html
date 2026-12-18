@@ -47,7 +47,9 @@
   h1 a{color:var(--dim);text-decoration:none;font-size:14px;font-weight:500;margin-left:6px}
   #gps{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
   #gps i{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
-  #watchBtn{padding:7px 10px;font-size:15px;border-radius:10px}
+  #watchBtn,#sayBtn{padding:7px 10px;font-size:15px;border-radius:10px}
+  #sayBtn.on{background:var(--acc);color:#0b2410}
+  #distCard{cursor:pointer}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
   .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
   #holeBar{display:flex;align-items:center;gap:6px}
@@ -123,7 +125,7 @@
 <body>
 <header>
   <h1>⛳ Golfmeter <a href="../fiets/">🚲</a></h1>
-  <div style="display:flex;align-items:center;gap:8px"><div id="gps"><i></i><span>gps uit</span></div><button id="watchBtn">⌚</button></div>
+  <div style="display:flex;align-items:center;gap:8px"><div id="gps"><i></i><span>gps uit</span></div><button id="sayBtn" title="Afstand uitspreken">🔊</button><button id="watchBtn">⌚</button></div>
 </header>
 
 <div class="card" id="holeBar">
@@ -521,7 +523,7 @@ async function notify(buzz){
   lastNoteTxt = txt; lastNote = Date.now();
   const reg = await navigator.serviceWorker.ready;
   reg.showNotification(title, {body, tag:TAG, renotify:!!buzz, silent:!buzz, requireInteraction:true, icon:'icon-192.png', badge:'icon-192.png',
-    actions:[{action:'mark', title:'📍 Bal hier'}, {action:'stroke', title: green ? '＋ putt' : '＋1 slag'}]});
+    actions:[{action:'mark', title:'📍 Bal hier'}, {action:'stroke', title: green ? '＋ putt' : '＋1 slag'}, {action:'say', title:'🔊 Afstand'}]});
 }
 async function setWatch(on){
   if(on && 'Notification' in window && Notification.permission !== 'granted'){
@@ -536,9 +538,45 @@ $('watchBtn').onclick = () => setWatch(!S.watch);
 if(navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
   if(!e.data || e.data.type !== 'golfcmd') return;
   if(e.data.cmd === 'mark') $('markBtn').onclick();
+  if(e.data.cmd === 'say'){ speakDist(true); return; }
   if(e.data.cmd === 'stroke') document.body.classList.contains('ongreen') ? putt() : stroke(1);
   notify(true);
 });
+/* ---------- Afstand uitspreken ---------- */
+let saidD = null, saidHole = null, stillSince = 0, stillPos = null;
+function nlVoice(){ const v = speechSynthesis.getVoices(); return v.find(x => /^nl[-_]NL/i.test(x.lang)) || v.find(x => /^nl/i.test(x.lang)) || null; }
+function say(t){
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'nl-NL'; u.rate = 1;
+  const v = nlVoice(); if(v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function speakDist(force){
+  const h = cur(), g = greenOf(h);
+  if(!pos || !g){ if(force) say(pos ? 'Geen green gevonden voor deze hole.' : 'Nog geen gps.'); return; }
+  const d = Math.round(dist(pos, g.c)), [f, b] = frontBack(pos, g);
+  let t = (h ? `Hole ${h.ref}. ` : '') + `${d} meter`;
+  if(f != null && b != null && Math.abs(b - f) > 4) t += `. Voorkant ${Math.round(f)}, achterkant ${Math.round(b)}`;
+  say(t + '.');
+  saidD = d; saidHole = S.hole;
+}
+function autoSay(){                                    // na een paar seconden stilstaan, of bij een nieuwe hole
+  if(!S.speak || !pos) return;
+  const now = Date.now();
+  if(!stillPos || dist(stillPos, pos) > 4){ stillPos = pos; stillSince = now; return; }
+  const g = greenOf(cur()); if(!g) return;
+  const d = Math.round(dist(pos, g.c));
+  if(saidHole !== S.hole || (now - stillSince > 5000 && (saidD == null || Math.abs(d - saidD) >= 8))) speakDist();
+}
+function setSpeak(on){
+  S.speak = on; save(); $('sayBtn').classList.toggle('on', on);
+  if(on){ speakDist(true); msg('Afstand wordt uitgesproken als je even stilstaat en bij een nieuwe hole. Tik op de afstand om hem nog eens te horen.'); }
+  else if('speechSynthesis' in window) speechSynthesis.cancel();
+}
+$('sayBtn').onclick = () => setSpeak(!S.speak);
+$('distCard').onclick = () => speakDist(true);
+if('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 /* ---------- GPS ---------- */
 let loaded = false;
 function gpsStatus(t, c){ $('gps').querySelector('span').textContent = t; $('gps').querySelector('i').style.background = c; }
@@ -548,7 +586,7 @@ function onFix(p){
   if(acc > 40) return;
   pos = [c.latitude, c.longitude]; me.setLatLng(pos); if(!map.hasLayer(me)) me.addTo(map);
   if(!loaded){ loaded = true; loadCourse(pos).then(autoHole); }        // altijd de baan waar je bent
-  update();
+  update(); autoSay();
   if(follow){
     const g = greenOf(cur()), bnd = map.getBounds().pad(-0.08);
     const out = !bnd.contains(pos) || (g && dist(pos, g.c) < 700 && !bnd.contains(g.c));
@@ -580,6 +618,7 @@ keepAwake();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 setSat(S.sat); showHole();
 $('watchBtn').classList.toggle('on', !!S.watch); $('watchBtn').textContent = S.watch ? '⌚ aan' : '⌚';
+$('sayBtn').classList.toggle('on', !!S.speak);
 </script>
 </body>
 </html>
