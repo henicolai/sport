@@ -177,7 +177,7 @@
   <div class="side">
     <div><div class="lbl">Gemiddeld</div><div class="val" id="avg">–<small> km/u</small></div></div>
     <div><div class="lbl">Maximum</div><div class="val" id="max">–<small> km/u</small></div></div>
-    <div class="sideBtns"><button class="small" id="altBtn">⛰️ Hoogte</button><button class="small" id="newBtn">↺ Nw rit</button></div>
+    <div class="sideBtns"><button class="small" id="newBtn">↺ Nw rit</button></div>
   </div>
 </div>
 <div class="grid">
@@ -206,7 +206,7 @@
   <button class="small" id="skiBtn">⛷️ Ski</button>
   <button class="small" id="headBtn">🧭 Rijrichting</button>
   <button class="small" id="voiceBtn">🔊 Stem</button>
-  <button class="small" id="voicePick">🗣️ Andere stem</button>
+  <button class="small" id="altBtn">⛰️ Hoogte</button>
   <button class="small" id="bigBtn">⤢ Grote kaart</button>
   <button class="small" id="fsBtn">⛶ Volledig scherm</button>
   <button class="small" id="mapBtn">Kaart verbergen</button>
@@ -239,7 +239,7 @@
 <ol>
 <li>Druk op <b>Start</b>. Sta locatie en meldingen toe: dan staat de rit ook op je horloge, met Pauze en Stop.</li>
 <li>Bovenaan zie je je snelheid, met gemiddelde en maximum ernaast; daaronder tijd en afstand.</li>
-<li><b>⛰️ Hoogte</b> toont ook hoogte en gestegen meters. <b>↺ Nw rit</b> begint opnieuw.</li>
+<li><b>⛰️ Hoogte</b> (bij de kaartknoppen) toont ook hoogte en gestegen meters. <b>↺ Nw rit</b> begint opnieuw.</li>
 <li><b>🔒</b> vergrendelt het scherm tegen per ongeluk tikken; ontgrendelen door de knop ingedrukt te houden.</li>
 <li><b>⬇ GPX</b> bewaart je gereden rit en je geplande route als GPX-bestand.</li>
 </ol>
@@ -255,7 +255,7 @@
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
 <li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
-<li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; met <b>🗣️ Andere stem</b> kies je een andere stem.</li>
+<li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; houd de knop ingedrukt om een andere stem te kiezen.</li>
 </ul>
 <h2>Skiën</h2>
 <ul>
@@ -919,7 +919,13 @@ $('head2').onclick = () => setHeadUp(!S.headUp);
 $('altBtn').onclick = () => setAlt(!S.showAlt);
 $('voiceBtn').onclick = toggleVoice;
 $('voice2').onclick = toggleVoice;
-$('voicePick').onclick = nextVoice;
+(() => {                                     // lang drukken op Stem = andere stem
+  const b = $('voiceBtn'); let tm = 0, longDone = false;
+  b.addEventListener('pointerdown', () => { longDone = false; clearTimeout(tm); tm = setTimeout(() => { longDone = true; nextVoice(); }, 700); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(tm)));
+  b.addEventListener('click', e => { if(longDone){ e.stopImmediatePropagation(); e.preventDefault(); longDone = false; } }, true);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+})();
 $('bigBtn').onclick = () => setBig(true);
 /* Volledig scherm: verbergt adresbalk en Chrome-knoppen */
 const inApp = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
