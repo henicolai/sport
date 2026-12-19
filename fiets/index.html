@@ -182,10 +182,15 @@
   #v2Nav{top:calc(env(safe-area-inset-top) + 10px);right:10px;padding:6px 8px;display:none}
   body.v2.navon #v2Nav{display:block}
   #v2Nav .nav{min-width:70px}
-  #v2Side{top:calc(env(safe-area-inset-top) + 120px);right:10px;display:flex;flex-direction:column;gap:9px;background:none;box-shadow:none}
+  #v2Side{top:calc(env(safe-area-inset-top) + 120px);right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:9px;background:none;box-shadow:none}
   body.v2.navon #v2Side{top:calc(env(safe-area-inset-top) + 140px)}
   #v2Side button{width:48px;height:48px;border-radius:50%;border:0;padding:0;font-size:22px;background:rgba(15,26,20,.84);color:var(--txt);box-shadow:0 2px 8px rgba(0,0,0,.4)}
   #v2Side button.on{background:var(--acc);color:#0b2410}
+  #v2Side #v2Stop{background:var(--stop);color:#fff;font-size:20px}
+  #v2Side #v2Stop.arm{width:auto;border-radius:24px;padding:0 14px;font-size:17px;font-weight:800}
+  body.v2.idle #v2Stop{display:none}
+  body.v2 #gpxBtn{font-weight:800}
+  body.v2 #gpxBtn:disabled{opacity:.6}
   #v2Bar{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px}
   body.v2.planning #v2Bar{display:none}
   #v2Bar .t{flex:1;min-width:0;line-height:1.2}
@@ -320,7 +325,7 @@
 <ul>
 <li>Op <a href="../fiets2/" style="color:var(--acc)">henicolai.github.io/sport/fiets2</a> staat Fietsteller 2: dezelfde app met de kaart over het hele scherm. Zet hem apart op je beginscherm; hij heeft een eigen pictogram met een 2.</li>
 <li>Rechts op de kaart: 🔍 zoeken, ◎ volgen, 🧭 rijrichting, 🔊 stem (lang drukken voor een andere stem) en ⋯ voor alle andere knoppen.</li>
-<li>Onderin: tijd, afstand en Start/Pauze. Houd Pauze een seconde ingedrukt om de rit te stoppen.</li>
+<li>Onderin: tijd, afstand en Start/Pauze. Stoppen: tik twee keer op de rode ⏹ rechts, of houd Pauze een seconde ingedrukt.</li>
 <li>Beide apps houden elk hun eigen rit bij.</li>
 </ul>
 <h2>Tips</h2>
@@ -335,6 +340,7 @@
   <div class="v2f" id="v2Side">
     <button id="v2Find" title="Zoeken">🔍</button><button id="v2Follow" title="Volgen">◎</button>
     <button id="v2Head" title="Rijrichting">🧭</button><button id="v2Voice" title="Stem (lang drukken: andere stem)">🔊</button>
+    <button id="v2Stop" title="Stop (twee keer tikken)">⏹</button>
     <button id="v2More" title="Meer">⋯</button>
   </div>
   <div class="v2f" id="v2Bar"><div class="t"><div id="v2T1">0:00:00 · 0,00 km</div><div id="v2T2"></div></div><button id="v2Go">Start<b></b></button></div>
@@ -1075,6 +1081,7 @@ function v2Render(){
   $('v2T1').textContent = `${hms(elapsed())} · ${nl(S.dist/1000, 2)} km`;
   $('v2T2').textContent = S.dest ? `→ ${$('destName').textContent} · ${$('destInfo').textContent}` : '';
   const go = $('v2Go'); go.firstChild.textContent = $('mainBtn').textContent; go.classList.toggle('pause', S.status === 'run');
+  document.body.classList.toggle('idle', !(S.status === 'run' || S.status === 'pause'));
   $('v2Follow').classList.toggle('on', follow); $('v2Head').classList.toggle('on', !!S.headUp); $('v2Voice').classList.toggle('on', !!S.voice);
 }
 function v2Init(){
@@ -1096,6 +1103,13 @@ function v2Init(){
   $('v2Skate').onclick = () => location.assign(new URL('../index.html', location.href).href);
   $('results').addEventListener('click', () => setTimeout(() => panel('v2search', false), 50));
   $('v2Follow').onclick = () => { setFollow(!follow); v2Render(); };
+  let stopArm = 0;
+  $('v2Stop').onclick = () => {
+    const b = $('v2Stop');
+    if(Date.now() - stopArm < 3000){ stopArm = 0; b.classList.remove('arm'); b.textContent = '⏹'; cmd('stop'); msg('Rit gestopt.'); return; }
+    stopArm = Date.now(); b.classList.add('arm'); b.textContent = 'Stop?';
+    setTimeout(() => { if(Date.now() - stopArm >= 3000){ b.classList.remove('arm'); b.textContent = '⏹'; } }, 3100);
+  };
   $('v2Head').onclick = () => { setHeadUp(!S.headUp); v2Render(); };
   longPress($('v2Voice'), () => { toggleVoice(); v2Render(); }, () => nextVoice(), 700);
   const bar = $('v2Go').querySelector('b'); let raf = 0, t0 = 0;
