@@ -163,6 +163,58 @@
      border:3px solid #138a36;color:#111;font-weight:800;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.45);box-sizing:border-box}
   .ants{animation:ants 1s linear infinite}
   @keyframes ants{to{stroke-dashoffset:-20}}
+
+  /* ---------- Fietsteller 2: kaart over het hele scherm, de rest zweeft erover ---------- */
+  #v2{display:none}
+  body.v2{overflow:hidden;padding:0}
+  body.v2 > header, body.v2 #speedCard, body.v2 .grid, body.v2 > .btns, body.v2 > .tools, body.v2 > #destBar, body.v2 #msg:empty,
+  body.v2 #mini, body.v2 #bigBtn, body.v2 #mapBtn, body.v2 #followBtn, body.v2 #headBtn, body.v2 #voiceBtn{display:none !important}
+  body.v2 #mapWrap{position:fixed;inset:0;z-index:1;background:var(--bg)}
+  body.v2 #map{position:absolute !important;inset:0;height:auto !important;min-height:0;border-radius:0;margin:0;border:0}
+  body.v2 #v2{display:block}
+  .v2f{position:fixed;z-index:1600;background:rgba(15,26,20,.84);color:var(--txt);border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+  #v2Speed{top:calc(env(safe-area-inset-top) + 10px);left:10px;padding:6px 12px 7px;line-height:1.05;max-width:62vw}
+  #v2V{font-size:46px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+  #v2Speed small{font-size:14px;color:var(--dim);font-weight:500}
+  #v2Sub,#v2Extra{font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px}
+  #v2Extra:empty{display:none}
+  #v2Speed #gps{font-size:12px;margin-top:3px;justify-content:flex-start}
+  #v2Nav{top:calc(env(safe-area-inset-top) + 10px);right:10px;padding:6px 8px;display:none}
+  body.v2.navon #v2Nav{display:block}
+  #v2Nav .nav{min-width:70px}
+  #v2Side{top:calc(env(safe-area-inset-top) + 120px);right:10px;display:flex;flex-direction:column;gap:9px;background:none;box-shadow:none}
+  body.v2.navon #v2Side{top:calc(env(safe-area-inset-top) + 140px)}
+  #v2Side button{width:48px;height:48px;border-radius:50%;border:0;padding:0;font-size:22px;background:rgba(15,26,20,.84);color:var(--txt);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  #v2Side button.on{background:var(--acc);color:#0b2410}
+  #v2Bar{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;align-items:center;gap:10px;padding:9px 10px 9px 14px}
+  body.v2.planning #v2Bar{display:none}
+  #v2Bar .t{flex:1;min-width:0;line-height:1.2}
+  #v2T1{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #v2T2{font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #v2T2:empty{display:none}
+  #v2Go{width:auto;min-width:100px;padding:15px 16px;font-size:18px;border-radius:12px;position:relative;overflow:hidden}
+  #v2Go.pause{background:var(--warn);color:#3a2a00}
+  #v2Go b{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--stop)}
+  body.v2 #msg:not(:empty){position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 86px);z-index:1600;margin:0;
+     background:rgba(15,26,20,.9);border-radius:12px;padding:8px 12px;font-size:14px}
+  #v2Search,#v2Sheet{left:8px;right:8px;padding:10px;display:none;max-height:72vh;overflow-y:auto}
+  #v2Search{top:calc(env(safe-area-inset-top) + 8px);z-index:1700;background:rgba(22,38,29,.97)}
+  body.v2.v2search #v2Search{display:block}
+  #v2Sheet{bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:1700;background:rgba(22,38,29,.97)}
+  body.v2.v2sheet #v2Sheet{display:block}
+  .v2Head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-weight:700;font-size:17px}
+  .v2Head button{width:auto;padding:8px 14px}
+  #v2Sheet .tools{margin-top:0}
+  #v2Sheet .v2Row{display:flex;gap:6px;margin-top:8px}
+  #v2Sheet .v2Row > *{flex:1}
+  #v2Links{display:flex;gap:14px;margin-top:10px;font-size:15px}
+  #v2Links a{color:var(--dim);text-decoration:none}
+  body.v2 #destBar.on{display:flex;margin:8px 0 0}
+  body.v2.planning #plan{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:1600;margin:0;
+     background:rgba(22,38,29,.94);box-shadow:0 2px 12px rgba(0,0,0,.5)}
+  body.v2 #lock{z-index:2000}
+  body.v2 .leaflet-bottom{bottom:calc(env(safe-area-inset-bottom) + 78px)}
+  body.v2 .leaflet-control-attribution{font-size:9px;opacity:.75}
 </style>
 </head>
 <body>
@@ -264,11 +316,33 @@
 <li>Na elke afdaling (minstens 40 m hoogteverschil) zie en hoor je hoeveel meter je daalde, je topsnelheid en de afstand.</li>
 <li>Draag de telefoon in een binnenzak: kou maakt de accu snel leeg.</li>
 </ul>
+<h2>Fietsteller 2</h2>
+<ul>
+<li>Op <a href="../fiets2/" style="color:var(--acc)">henicolai.github.io/sport/fiets2</a> staat Fietsteller 2: dezelfde app met de kaart over het hele scherm. Zet hem apart op je beginscherm; hij heeft een eigen pictogram met een 2.</li>
+<li>Rechts op de kaart: 🔍 zoeken, ◎ volgen, 🧭 rijrichting, 🔊 stem (lang drukken voor een andere stem) en ⋯ voor alle andere knoppen.</li>
+<li>Onderin: tijd, afstand en Start/Pauze. Houd Pauze een seconde ingedrukt om de rit te stoppen.</li>
+<li>Beide apps houden elk hun eigen rit bij.</li>
+</ul>
 <h2>Tips</h2>
 <ul>
 <li>Laat het scherm aan: met het scherm uit stopt de gps. Neem voor lange ritten een powerbank mee.</li>
 <li>Op een iPhone werkt de app, maar de melding op een Apple Watch niet.</li>
 </ul>
+</div>
+<div id="v2">
+  <div class="v2f" id="v2Speed"><div><b id="v2V">0,0</b><small> km/u</small></div><div id="v2Sub">gem – · max –</div><div id="v2Extra"></div></div>
+  <div class="v2f" id="v2Nav"></div>
+  <div class="v2f" id="v2Side">
+    <button id="v2Find" title="Zoeken">🔍</button><button id="v2Follow" title="Volgen">◎</button>
+    <button id="v2Head" title="Rijrichting">🧭</button><button id="v2Voice" title="Stem (lang drukken: andere stem)">🔊</button>
+    <button id="v2More" title="Meer">⋯</button>
+  </div>
+  <div class="v2f" id="v2Bar"><div class="t"><div id="v2T1">0:00:00 · 0,00 km</div><div id="v2T2"></div></div><button id="v2Go">Start<b></b></button></div>
+  <div class="v2f" id="v2Search"><div class="v2Head">Bestemming<button class="small" id="v2SearchClose">✕</button></div></div>
+  <div class="v2f" id="v2Sheet"><div class="v2Head">Meer<button class="small" id="v2SheetClose">✕</button></div>
+    <div class="v2Row" id="v2RowBtns"></div>
+    <div id="v2Links"><a href="../fiets/">Fietsteller 1</a><a href="../index.html">⛸️ schaatsen</a><a href="#" id="v2Help">❓ handleiding</a></div>
+  </div>
 </div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
 
@@ -276,7 +350,9 @@
 <script src="leaflet-rotate.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const KEY = 'fietsteller-v1', TAG = 'fietsteller';
+const V2 = /\/fiets2\//.test(location.pathname);          // Fietsteller 2: kaart over het hele scherm
+if(V2) document.body.classList.add('v2');
+const KEY = V2 ? 'fietsteller2-v1' : 'fietsteller-v1', TAG = V2 ? 'fietsteller2' : 'fietsteller';
 const MAXACC = 30, MOVING = 0.8;            // m/s ≈ 3 km/u: daaronder sta je stil
 
 let S = Object.assign({status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, ski:false, skiRuns:[], skiPh:null, skiExt:null, runCur:null,
@@ -311,7 +387,8 @@ let destMarker = null, follow = true; const viaLayer = L.layerGroup().addTo(map)
 let followTimer = null;
 map.on('dragstart', () => { setFollow(false); resumeFollow(15000); });
 function resumeFollow(ms){ clearTimeout(followTimer); followTimer = setTimeout(() => { if(!planMode && (S.status === 'run' || document.body.classList.contains('big'))) setFollow(true); }, ms); }
-function setFollow(f){ follow = f; $('followBtn').classList.toggle('on', f); $('follow2').classList.toggle('on', f); if(typeof applyBearing === 'function') applyBearing(); if(f && pos) map.setView(pos, Math.max(map.getZoom(), 15)); }
+function setFollow(f){ follow = f; $('followBtn').classList.toggle('on', f); $('follow2').classList.toggle('on', f); if(typeof applyBearing === 'function') applyBearing(); if(f && pos) followTo(pos, Math.max(map.getZoom(), 15)); }
+function followTo(p, z){ map.setView(p, z, {animate:false}); if(V2) map.panBy([0, -Math.round(map.getSize().y * 0.18)], {animate:false}); }
 function setOverlay(on){ S.overlay = on;
   if(on){ map.removeLayer(osm); cyclosm.addTo(map); overlay.addTo(map); }
   else { map.removeLayer(cyclosm); map.removeLayer(overlay); osm.addTo(map); }
@@ -610,6 +687,7 @@ function setHeadUp(on){ S.headUp = on; [$('headBtn'), $('head2')].forEach(b => b
   $('headBtn').textContent = on ? '🧭 Rijrichting boven' : '🧭 Noord boven'; applyBearing(); save(true); }
 /* Kaart precies passend in het scherm, zodat je positie in het midden van wat je ziet staat */
 function fitMap(){
+  if(V2){ map.invalidateSize({pan:false}); if(follow && pos) followTo(pos, map.getZoom()); return; }
   if(document.body.classList.contains('big')){
     $('map').style.height = '';
     document.documentElement.style.setProperty('--barH', ($('mini').offsetHeight + $('mini').offsetTop + 6) + 'px');
@@ -617,7 +695,7 @@ function fitMap(){
     const m = $('map'); m.style.height = Math.max(260, window.innerHeight - (m.getBoundingClientRect().top + window.scrollY) - 12) + 'px';
   }
   map.invalidateSize({pan:false});
-  if(follow && pos) map.setView(pos, map.getZoom(), {animate:false});
+  if(follow && pos) followTo(pos, map.getZoom());
 }
 window.addEventListener('resize', () => { const a = document.activeElement; if(a && a.tagName === 'INPUT') return; setTimeout(fitMap, 100); });   // niet bij openen toetsenbord
 $('q').addEventListener('blur', () => setTimeout(fitMap, 300));
@@ -636,7 +714,7 @@ function onFix(p){
   const c = p.coords, t = Date.now(), here = [c.latitude, c.longitude];
   pos = here; me.setLatLng(here); if(!map.hasLayer(me)) me.addTo(map);
   if(c.accuracy <= MAXACC) updHeading(c, here);
-  if(follow) map.setView(here, Math.max(map.getZoom(), 16), {animate:false});
+  if(follow) followTo(here, Math.max(map.getZoom(), 16));
   gpsStatus(`± ${Math.round(c.accuracy)} m`, c.accuracy <= 10 ? 'var(--go)' : c.accuracy <= MAXACC ? 'var(--warn)' : 'var(--stop)');
   if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ speakKp(S.dest.kps); S.dest.via.shift(); if(S.dest.kps && S.dest.kps.length > 1) S.dest.kps.shift(); save(true); showDest(); }  // knooppunt gepasseerd
   if(S.dest && !S.dest.route && !S.dest.triedRoute){ S.dest.triedRoute = true; planRoute(); }
@@ -764,6 +842,7 @@ function render(){
   $('stopBtn').disabled = !(S.status === 'run' || S.status === 'pause');
   $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (S.dest && S.dest.route));
   if(S.dest) renderDest();
+  if(V2) v2Render();
   renderMini(); renderNav();
 }
 function renderMini(){
@@ -983,6 +1062,55 @@ setVoice(S.voice); if(canSpeak) pickVoice(); knRefresh(); setTimeout(fitMap, 100
 startGps();                                    // gps meteen aan, zodat de kaart je positie toont
 if(S.status === 'run') keepAwake();
 render();
+
+/* ---------- Fietsteller 2 ---------- */
+function v2Render(){
+  $('v2V').textContent = nl(curV * 3.6);
+  const a = avgKmh();
+  $('v2Sub').textContent = `gem ${a == null ? '–' : nl(a)} · max ${S.maxV ? nl(S.maxV) : '–'}`;
+  const ex = [];
+  if(S.showAlt) ex.push(`⛰ ${altSm == null ? '–' : Math.round(altSm)} m · ↑${Math.round(S.climb)} m`);
+  if(S.ski) ex.push(`↓${Math.round(S.desc)} m · ${S.skiRuns.length} afd.${S.skiPh === 'lift' ? ' · 🚡' : S.skiPh === 'down' ? ' · ⛷️' : ''}`);
+  $('v2Extra').innerHTML = ex.join('<br>');
+  $('v2T1').textContent = `${hms(elapsed())} · ${nl(S.dist/1000, 2)} km`;
+  $('v2T2').textContent = S.dest ? `→ ${$('destName').textContent} · ${$('destInfo').textContent}` : '';
+  const go = $('v2Go'); go.firstChild.textContent = $('mainBtn').textContent; go.classList.toggle('pause', S.status === 'run');
+  $('v2Follow').classList.toggle('on', follow); $('v2Head').classList.toggle('on', !!S.headUp); $('v2Voice').classList.toggle('on', !!S.voice);
+}
+function v2Init(){
+  if(S.mapHidden) setMapHidden(false);
+  $('v2Nav').appendChild($('nav'));
+  $('v2Speed').appendChild($('gps'));
+  $('v2Search').append($('searchForm'), $('results'), $('destBar'));
+  const sh = $('v2Sheet');
+  sh.insertBefore(document.querySelector('.tools'), $('v2RowBtns'));
+  $('v2RowBtns').append($('newBtn'), $('stopBtn'), $('lockBtn'));
+  const panel = (cls, on) => { document.body.classList.toggle(cls, on); };
+  $('v2Find').onclick = () => { panel('v2sheet', false); panel('v2search', true); setTimeout(() => $('q').focus(), 50); };
+  $('v2SearchClose').onclick = () => panel('v2search', false);
+  $('v2More').onclick = () => { panel('v2search', false); panel('v2sheet', !document.body.classList.contains('v2sheet')); };
+  $('v2SheetClose').onclick = () => panel('v2sheet', false);
+  ['planBtn', 'lockBtn', 'stopBtn', 'gpxBtn', 'fsBtn'].forEach(id => $(id).addEventListener('click', () => panel('v2sheet', false)));
+  $('v2Help').onclick = e => { e.preventDefault(); panel('v2sheet', false); $('helpBtn').onclick(e); };
+  $('results').addEventListener('click', () => setTimeout(() => panel('v2search', false), 50));
+  $('v2Follow').onclick = () => { setFollow(!follow); v2Render(); };
+  $('v2Head').onclick = () => { setHeadUp(!S.headUp); v2Render(); };
+  longPress($('v2Voice'), () => { toggleVoice(); v2Render(); }, () => nextVoice(), 700);
+  const bar = $('v2Go').querySelector('b'); let raf = 0, t0 = 0;
+  longPress($('v2Go'), () => $('mainBtn').onclick(), () => { if(!$('stopBtn').disabled){ cmd('stop'); msg('Rit gestopt.'); } }, 1000,
+    on => { cancelAnimationFrame(raf); bar.style.width = 0; if(on && S.status !== 'idle'){ t0 = Date.now(); const st = () => { bar.style.width = Math.min(100, (Date.now() - t0) / 10) + '%'; raf = requestAnimationFrame(st); }; st(); } });
+  map.on('click', () => { panel('v2sheet', false); });
+  if(!S.v2Seen){ S.v2Seen = true; save(true); msg('Fietsteller 2: houd Pauze ingedrukt om te stoppen. Alle andere knoppen zitten onder ⋯.'); setTimeout(() => msg(''), 9000); }
+  v2Render();
+}
+function longPress(el, tap, hold, ms, onPress){
+  let tm = 0, held = false;
+  el.addEventListener('pointerdown', () => { held = false; clearTimeout(tm); onPress && onPress(true); tm = setTimeout(() => { held = true; onPress && onPress(false); hold(); }, ms); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => { clearTimeout(tm); onPress && onPress(false); }));
+  el.addEventListener('click', e => { e.preventDefault(); if(held){ held = false; return; } tap(); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+if(V2) v2Init();
 </script>
 </body>
 </html>
