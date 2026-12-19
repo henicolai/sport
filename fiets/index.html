@@ -79,7 +79,7 @@
   #speedCard .side{display:flex;flex-direction:column;gap:8px;text-align:right;padding-left:10px;border-left:1px solid var(--line)}
   .sideBtns{display:flex;flex-direction:column;gap:4px;margin-top:2px}
   .sideBtns button{font-size:12px;padding:6px 6px;border-radius:9px;white-space:nowrap}
-  .sideBtns button#altBtn.on{background:var(--acc);color:#0b2410}
+  .sideBtns button#altBtn.on,.sideBtns button#skiBtn.on{background:var(--acc);color:#0b2410}
   #speedCard .side .val{font-size:24px;white-space:nowrap}
   #speedCard .side .val small{font-size:12px}
   #speed{font-size:clamp(52px,19vw,76px);white-space:nowrap;color:var(--acc);font-variant-numeric:tabular-nums;font-weight:800;line-height:1}
@@ -103,6 +103,8 @@
   #map{contain:paint;isolation:isolate;height:62vh;min-height:260px;border-radius:16px;margin-top:8px;border:1px solid var(--line);background:#1c2a22}
   #map.hide{display:none}
   body:not(.alt) .altc{display:none}
+  body:not(.ski) .skic{display:none}
+  #skiPh{font-weight:600;color:var(--acc)}
   .tools button#headBtn.on,#mini button#head2.on{background:var(--acc);color:#0b2410}
   .tools button#voiceBtn.on,#mini button#voice2.on{background:var(--acc);color:#0b2410}
   .tools button#altBtn.on{background:var(--acc);color:#0b2410}
@@ -175,7 +177,7 @@
   <div class="side">
     <div><div class="lbl">Gemiddeld</div><div class="val" id="avg">–<small> km/u</small></div></div>
     <div><div class="lbl">Maximum</div><div class="val" id="max">–<small> km/u</small></div></div>
-    <div class="sideBtns"><button class="small" id="altBtn">⛰️ Hoogte</button><button class="small" id="newBtn">↺ Nw rit</button></div>
+    <div class="sideBtns"><button class="small" id="altBtn">⛰️ Hoogte</button><button class="small" id="newBtn">↺ Nw rit</button><button class="small" id="skiBtn">⛷️ Ski</button></div>
   </div>
 </div>
 <div class="grid">
@@ -183,6 +185,8 @@
   <div class="card"><div class="lbl">Afstand</div><div class="val" id="dist">0,00<small> km</small></div></div>
   <div class="card altc"><div class="lbl">Hoogte</div><div class="val" id="alt">–<small> m</small></div></div>
   <div class="card altc"><div class="lbl">Gestegen</div><div class="val" id="climb">0<small> m</small></div></div>
+  <div class="card skic"><div class="lbl">Gedaald</div><div class="val" id="desc">0<small> m</small></div></div>
+  <div class="card skic"><div class="lbl">Afdalingen <span id="skiPh"></span></div><div class="val" id="runs">0</div><div id="lastRun" style="font-size:12px;color:var(--dim)"></div></div>
 </div>
 <div class="card" id="destBar">
   <div><div id="destName"></div><div id="destInfo">–</div></div>
@@ -252,6 +256,13 @@
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
 <li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; met <b>🗣️ Andere stem</b> kies je een andere stem.</li>
 </ul>
+<h2>Skiën</h2>
+<ul>
+<li><b>⛷️ Ski</b> zet de skistand aan: de kaart toont pistes en liften, en hoogte, gedaalde meters en afdalingen komen in beeld.</li>
+<li>De app ziet aan de hoogte of je in de lift zit of afdaalt. De lift telt niet mee voor afstand, gemiddelde en topsnelheid.</li>
+<li>Na elke afdaling (minstens 40 m hoogteverschil) zie en hoor je hoeveel meter je daalde, je topsnelheid en de afstand.</li>
+<li>Draag de telefoon in een binnenzak: kou maakt de accu snel leeg.</li>
+</ul>
 <h2>Tips</h2>
 <ul>
 <li>Laat het scherm aan: met het scherm uit stopt de gps. Neem voor lange ritten een powerbank mee.</li>
@@ -267,7 +278,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'fietsteller-v1', TAG = 'fietsteller';
 const MAXACC = 30, MOVING = 0.8;            // m/s ≈ 3 km/u: daaronder sta je stil
 
-let S = Object.assign({status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0,
+let S = Object.assign({status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, ski:false, skiRuns:[], skiPh:null, skiExt:null, runCur:null,
   track:[], dest:null, overlay:true, mapHidden:false, showAlt:false, headUp:true, voice:true}, load() || {});
 let geoId = null, wake = null, last = null, lastT = null, curV = 0, lastMoveAt = 0, pos = null, lastSave = 0, lastNotify = 0;
 
@@ -610,7 +621,7 @@ function fitMap(){
 window.addEventListener('resize', () => { const a = document.activeElement; if(a && a.tagName === 'INPUT') return; setTimeout(fitMap, 100); });   // niet bij openen toetsenbord
 $('q').addEventListener('blur', () => setTimeout(fitMap, 300));
 /* ---------- Demping snelheid ---------- */
-let smoothT = 0, altSm = null, altRef = null, lastIdle = null;
+let smoothT = 0, altSm = null, altRef = null, altRefD = null, lastIdle = null;
 function smooth(v, t){
   if(v <= MOVING){ smoothT = t; return 0; }                   // stilstaan: meteen 0
   const dt = smoothT ? Math.min((t - smoothT) / 1000, 5) : 5;  // tijd sinds vorige meting
@@ -636,6 +647,10 @@ function onFix(p){
       if(altRef == null) altRef = altSm;
       if(altSm - altRef >= 3){ S.climb += altSm - altRef; altRef = altSm; }       // stijging pas tellen boven 3 m ruis
       else if(altSm < altRef) altRef = altSm;
+      if(altRefD == null) altRefD = altSm;
+      if(altRefD - altSm >= 3){ S.desc += altRefD - altSm; altRefD = altSm; }   // dalen, zelfde ruisdrempel
+      else if(altSm > altRefD) altRefD = altSm;
+      if(S.ski) skiStep(t);
     }
   }
   let v = (c.speed != null && c.speed >= 0) ? c.speed : null;
@@ -644,8 +659,8 @@ function onFix(p){
       const d = dist(last, here), dt = (t - last[2]) / 1000;
       if(d >= Math.max(3, c.accuracy * 0.5)){
         if(v == null && dt > 0) v = d / dt;
-        if(d / Math.max(dt, .5) < 25){                     // sprongen > 90 km/u negeren
-          S.dist += d; last = [here[0], here[1], t];
+        if(d / Math.max(dt, .5) < 40){                     // sprongen > 140 km/u negeren
+          if(!(S.ski && S.skiPh === 'lift')){ S.dist += d; if(S.runCur) S.runCur.dist += d; } last = [here[0], here[1], t];
           S.track.at(-1).push([+here[0].toFixed(6), +here[1].toFixed(6), t, altSm == null ? null : Math.round(altSm)]);
           drawTrack();
         }
@@ -656,8 +671,9 @@ function onFix(p){
       S.track.at(-1).push([+here[0].toFixed(6), +here[1].toFixed(6), t]);
     }
     if(v != null){ curV = smooth(v, t); if(v > MOVING) lastMoveAt = t; }
-    if(lastT && curV > MOVING) S.moving += Math.min(t - lastT, 10000);
-    if(v != null && c.accuracy <= 20 && v < 25) S.maxV = Math.max(S.maxV, v * 3.6);
+    const inLift = S.ski && S.skiPh === 'lift';
+    if(lastT && curV > MOVING && !inLift) S.moving += Math.min(t - lastT, 10000);
+    if(v != null && c.accuracy <= 20 && v < (S.ski ? 40 : 25) && !inLift){ S.maxV = Math.max(S.maxV, v * 3.6); if(S.runCur) S.runCur.max = Math.max(S.runCur.max, v * 3.6); }
     lastT = t; save();
   } else {                                        // ook zonder Start: live snelheid tonen
     if(v == null && lastIdle){ const d = dist(lastIdle, here), dt = (t - lastIdle[2]) / 1000; if(d >= Math.max(3, c.accuracy * 0.5) && dt > 0){ v = d / dt; lastIdle = [here[0], here[1], t]; } }
@@ -681,6 +697,54 @@ function startGps(){
   }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
 }
 
+/* ---------- Skistand: lift en afdaling uit elkaar houden ----------
+   Op de hoogte: stijg je 25 m boven het laagste punt, dan zit je in de lift; daal je 25 m onder het
+   hoogste punt, dan ben je aan een afdaling begonnen. Een afdaling telt bij minstens 40 m hoogteverschil. */
+const SKI_SWITCH = 25, SKI_MINRUN = 40;
+function skiStep(t){
+  if(altSm == null) return;
+  if(S.skiPh == null){                                      // begin: nog onbekend of je daalt of in de lift zit
+    if(S.skiExt == null || typeof S.skiExt !== 'object') S.skiExt = {lo:altSm, hi:altSm};
+    const e = S.skiExt; e.lo = Math.min(e.lo, altSm); e.hi = Math.max(e.hi, altSm);
+    if(altSm <= e.hi - SKI_SWITCH){ S.skiPh = 'down'; S.runCur = {t0:t, top:e.hi, dist:0, max:0}; S.skiExt = altSm; skiShow(); }
+    else if(altSm >= e.lo + SKI_SWITCH){ S.skiPh = 'lift'; S.skiExt = altSm; skiShow(); }
+    return;
+  }
+  if(S.skiPh === 'down'){                                   // afdaling: laagste punt bijhouden
+    if(altSm < S.skiExt) S.skiExt = altSm;
+    if(altSm - S.skiExt >= SKI_SWITCH){ skiEndRun(t); S.skiPh = 'lift'; S.skiExt = altSm; skiShow(); }
+  } else {                                                  // lift: hoogste punt bijhouden
+    if(altSm > S.skiExt) S.skiExt = altSm;
+    if(S.skiExt - altSm >= SKI_SWITCH){ S.skiPh = 'down'; S.runCur = {t0:t, top:S.skiExt, dist:0, max:0}; S.skiExt = altSm; skiShow(); }
+  }
+}
+function skiEndRun(t){
+  const r = S.runCur; S.runCur = null;
+  if(!r) return;
+  const drop = r.top - S.skiExt;
+  if(drop < SKI_MINRUN) return;
+  S.skiRuns.push({drop:Math.round(drop), max:Math.round(r.max), dist:Math.round(r.dist), ms:t - r.t0});
+  save(true);
+  if(S.voice) say(`Afdaling ${S.skiRuns.length}. ${Math.round(drop)} meter gedaald. Topsnelheid ${Math.round(r.max)} kilometer per uur.`);
+  notify(true);
+}
+function skiShow(){
+  $('skiPh').textContent = S.skiPh === 'lift' ? '· 🚡 lift' : S.skiPh === 'down' ? '· ⛷️ afdaling' : '';
+  $('runs').textContent = S.skiRuns.length;
+  const r = S.skiRuns.at(-1);
+  $('lastRun').textContent = r ? `laatste ↓${r.drop} m · ${r.max} km/u · ${nl(r.dist/1000, 1)} km` : 'telt vanaf de eerste afdaling';
+  $('desc').innerHTML = Math.round(S.desc) + '<small> m</small>';
+}
+const pistes = L.tileLayer('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', {maxZoom:18, zIndex:5,
+  attribution:'pistes © OpenSnowMap'});
+function setSki(on){
+  S.ski = on; document.body.classList.toggle('ski', on); $('skiBtn').classList.toggle('on', on);
+  if(on){ pistes.addTo(map); if(!S.showAlt) setAlt(true); if(S.overlay) setOverlay(false); }
+  else map.removeLayer(pistes);
+  skiShow(); save(true); setTimeout(fitMap, 30);
+}
+$('skiBtn').onclick = () => { setSki(!S.ski); msg(S.ski ? 'Skistand aan: lift telt niet mee voor afstand en gemiddelde. Pistes en liften staan op de kaart.' : 'Skistand uit.'); };
+
 /* ---------- Weergave ---------- */
 function render(){
   if(Date.now() - lastMoveAt > 5000) curV = 0;
@@ -692,6 +756,7 @@ function render(){
   $('dist').innerHTML = nl(S.dist/1000, 2) + '<small> km</small>';
   $('alt').innerHTML = (altSm == null ? '–' : Math.round(altSm)) + '<small> m</small>';
   $('climb').innerHTML = Math.round(S.climb) + '<small> m</small>';
+  if(S.ski) $('desc').innerHTML = Math.round(S.desc) + '<small> m</small>';
   const mb = $('mainBtn');
   mb.textContent = S.status === 'run' ? 'Pauze' : S.status === 'idle' ? 'Start' : 'Doorgaan';
   mb.classList.toggle('pause', S.status === 'run');
@@ -803,6 +868,7 @@ async function notify(buzz, turnTxt){
   const nv = S.status === 'run' ? navInfo() : null;
   const navTxt = turnTxt || (nv && nv.idx >= 0 ? `${nv.label} over ${fmtM(nv.m)}` : '');
   let body = (navTxt ? '➜ ' + navTxt + '\n' : '') + `${hms(elapsed())} · gem ${a == null ? '–' : nl(a)} · max ${S.maxV ? nl(S.maxV) : '–'} · ↑${Math.round(S.climb)} m`;
+  if(S.ski) body += ` · ↓${Math.round(S.desc)} m · ${S.skiRuns.length} afd.${S.skiPh === 'lift' ? ' · lift' : ''}`;
   if(dt) body += ` · nog ${dt.km} km (${dt.eta})`;
   const actions = S.status === 'run' ? [{action:'pause', title:'Pauze'}, {action:'stop', title:'Stop'}]
                 : S.status === 'pause' ? [{action:'resume', title:'Doorgaan'}, {action:'stop', title:'Stop'}]
@@ -840,8 +906,8 @@ $('stopBtn').onclick = () => cmd('stop');
 let newArmed = 0;
 $('newBtn').onclick = () => {
   if(S.status !== 'idle' && Date.now() - newArmed > 3000){ newArmed = Date.now(); msg('Tik nogmaals op Nw rit om de huidige rit te wissen.'); return; }
-  Object.assign(S, {status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, track:[]});
-  last = null; curV = 0; altRef = null; drawTrack(); save(true); render(); notify(); msg('Klaar voor een nieuwe rit.');
+  Object.assign(S, {status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, skiRuns:[], skiPh:null, skiExt:null, runCur:null, track:[]});
+  last = null; curV = 0; altRef = null; altRefD = null; skiShow(); drawTrack(); save(true); render(); notify(); msg('Klaar voor een nieuwe rit.');
 };
 $('ovBtn').onclick = () => setOverlay(!S.overlay);
 $('followBtn').onclick = () => setFollow(!follow);
@@ -905,7 +971,7 @@ if('serviceWorker' in navigator){
 }
 
 /* Start */
-setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); setHeadUp(S.headUp); if(S.stemV !== 2){ S.stemV = 2; S.voiceName = CISKA; S.voice = true; }   // nieuwe stem Ciska standaard
+setOverlay(S.overlay); setMapHidden(S.mapHidden); setAlt(S.showAlt); if(S.ski) setSki(true); setHeadUp(S.headUp); if(S.stemV !== 2){ S.stemV = 2; S.voiceName = CISKA; S.voice = true; }   // nieuwe stem Ciska standaard
 setVoice(S.voice); if(canSpeak) pickVoice(); knRefresh(); setTimeout(fitMap, 100); drawTrack(); showDest();
 startGps();                                    // gps meteen aan, zodat de kaart je positie toont
 if(S.status === 'run') keepAwake();
