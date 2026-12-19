@@ -38,6 +38,14 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
+  #help{position:fixed;inset:0;z-index:3000;background:var(--bg);overflow-y:auto;display:none;line-height:1.5;font-size:16px;
+        padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 24px)}
+  body.help #help{display:block}
+  #help .hh{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:10px;padding:6px 0 10px;border-bottom:1px solid var(--line)}
+  #help .hh button{background:var(--acc);color:#0b2410;border:0;font-weight:650;font-size:16px;padding:8px 14px;border-radius:10px;width:auto}
+  #help h2{font-size:17px;margin:20px 0 6px;color:var(--acc)}
+  #help ul,#help ol{margin:6px 0;padding-left:22px} #help ol{list-style:decimal} #help ul{list-style:disc}
+  #help li{display:list-item;margin:6px 0;padding:0;border:0} #help p{margin:6px 0} #help b{color:#fff}
   :root{--bg:#0f1a14;--card:#16261d;--line:#26402f;--txt:#eef7f0;--dim:#93ad9c;--acc:#7ee08a;--go:#3ddc97;--stop:#ff6b6b;--warn:#ffd166}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -157,7 +165,7 @@
 </head>
 <body>
 <header>
-  <h1>🚲 Fietsteller <a href="../index.html">⛸️ schaatsen</a> <a href="over.html" title="Over de Fietsteller">ⓘ</a></h1>
+  <h1>🚲 Fietsteller <a href="../index.html">⛸️ schaatsen</a> <a href="over.html" title="Over de Fietsteller">ⓘ</a> <a href="#" id="helpBtn" title="Handleiding">❓</a></h1>
   <div id="gps"><i></i><span>gps uit</span></div>
 </header>
 
@@ -219,6 +227,37 @@
 
 <div id="msg"></div>
 
+<div id="help">
+<div class="hh"><button id="helpClose">◀ Terug</button><b style="font-size:19px">Handleiding</b></div>
+<p style="color:var(--dim);margin-top:12px">De Fietsteller toont snelheid, afstand, tijd en hoogte, met een fietskaart en navigatie. Start en stop kan ook vanaf je Galaxy Watch.</p>
+<h2>Rit</h2>
+<ol>
+<li>Druk op <b>Start</b>. Sta locatie en meldingen toe: dan staat de rit ook op je horloge, met Pauze en Stop.</li>
+<li>Bovenaan zie je je snelheid, met gemiddelde en maximum ernaast; daaronder tijd en afstand.</li>
+<li><b>⛰️ Hoogte</b> toont ook hoogte en gestegen meters. <b>↺ Nw rit</b> begint opnieuw.</li>
+<li><b>🔒</b> vergrendelt het scherm tegen per ongeluk tikken; ontgrendelen door de knop ingedrukt te houden.</li>
+<li><b>⬇ GPX</b> bewaart je gereden rit en je geplande route als GPX-bestand.</li>
+</ol>
+<h2>Kaart</h2>
+<ul>
+<li><b>🗺️ Fietsroutes</b> zet fietskaart, LF-routes en knooppuntnummers aan of uit.</li>
+<li><b>◎ Volgen</b> houdt je positie in het midden; <b>🧭 Rijrichting</b> draait de kaart mee.</li>
+<li><b>⤢ Grote kaart</b> maakt de kaart groot met een smalle balk met snelheid en afstand. <b>⛶ Volledig scherm</b> verbergt de balken van je telefoon.</li>
+</ul>
+<h2>Navigeren</h2>
+<ul>
+<li><b>Bestemming:</b> typ een adres of plaats in het zoekveld boven de kaart, of houd lang je vinger op de kaart en kies <b>📍 Hierheen fietsen</b>.</li>
+<li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
+<li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
+<li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
+<li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; met <b>🗣️ Andere stem</b> kies je een andere stem.</li>
+</ul>
+<h2>Tips</h2>
+<ul>
+<li>Laat het scherm aan: met het scherm uit stopt de gps. Neem voor lange ritten een powerbank mee.</li>
+<li>Op een iPhone werkt de app, maar de melding op een Apple Watch niet.</li>
+</ul>
+</div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -847,6 +886,9 @@ $('gpxBtn').onclick = () => {
 };
 
 /* Vergrendelen tegen per ongeluk tikken */
+$('helpBtn').onclick = e => { e.preventDefault(); document.body.classList.add('help'); $('help').scrollTop = 0; history.pushState({help:1}, ''); };
+$('helpClose').onclick = () => history.state && history.state.help ? history.back() : document.body.classList.remove('help');
+window.addEventListener('popstate', () => document.body.classList.remove('help'));
 $('lockBtn').onclick = () => $('lock').classList.add('on');
 (() => {
   const u = $('unlock'), bar = u.querySelector('b'); let t0 = 0, raf = 0;
