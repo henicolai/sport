@@ -208,8 +208,8 @@
   #v2Sheet .tools{margin-top:0}
   #v2Sheet .v2Row{display:flex;gap:6px;margin-top:8px}
   #v2Sheet .v2Row > *{flex:1}
-  #v2Links{display:flex;gap:14px;margin-top:10px;font-size:15px}
-  #v2Links a{color:var(--dim);text-decoration:none}
+  #v2Links{display:flex;gap:6px;margin-top:8px}
+  #v2Links button{flex:1;padding:13px 4px}
   body.v2 #destBar.on{display:flex;margin:8px 0 0}
   body.v2.planning #plan{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:1600;margin:0;
      background:rgba(22,38,29,.94);box-shadow:0 2px 12px rgba(0,0,0,.5)}
@@ -342,7 +342,7 @@
   <div class="v2f" id="v2Search"><div class="v2Head">Bestemming<button class="small" id="v2SearchClose">✕</button></div></div>
   <div class="v2f" id="v2Sheet"><div class="v2Head">Meer<button class="small" id="v2SheetClose">✕</button></div>
     <div class="v2Row" id="v2RowBtns"></div>
-    <div id="v2Links"><a href="../fiets/">Fietsteller 1</a><a href="../index.html">⛸️ schaatsen</a><a href="#" id="v2Help">❓ handleiding</a></div>
+    <div id="v2Links"><button class="small" id="v2To1">🚲 Fietsteller 1</button><button class="small" id="v2Skate">⛸️ Schaatsen</button><button class="small" id="v2Help">❓ Handleiding</button></div>
   </div>
 </div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
@@ -1093,6 +1093,8 @@ function v2Init(){
   $('v2SheetClose').onclick = () => panel('v2sheet', false);
   ['planBtn', 'lockBtn', 'stopBtn', 'gpxBtn', 'fsBtn'].forEach(id => $(id).addEventListener('click', () => panel('v2sheet', false)));
   $('v2Help').onclick = e => { e.preventDefault(); panel('v2sheet', false); $('helpBtn').onclick(e); };
+  $('v2To1').onclick = () => location.assign(new URL('../fiets/', location.href).href);
+  $('v2Skate').onclick = () => location.assign(new URL('../index.html', location.href).href);
   $('results').addEventListener('click', () => setTimeout(() => panel('v2search', false), 50));
   $('v2Follow').onclick = () => { setFollow(!follow); v2Render(); };
   $('v2Head').onclick = () => { setHeadUp(!S.headUp); v2Render(); };
