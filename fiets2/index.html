@@ -707,6 +707,15 @@ function fitMap(){
 window.addEventListener('resize', () => { const a = document.activeElement; if(a && a.tagName === 'INPUT') return; setTimeout(fitMap, 100); });   // niet bij openen toetsenbord
 $('q').addEventListener('blur', () => setTimeout(fitMap, 300));
 /* ---------- Demping snelheid ---------- */
+/* Hoogte uit de hoogtekaart (Open-Meteo, 90 m-raster) als de telefoon geen gps-hoogte geeft */
+let demAlt = null, demAt = null, demBusy = false;
+function demFetch(p){
+  if(demBusy || (demAt && dist(demAt, p) < 40)) return;
+  demBusy = true;
+  fetch(`https://api.open-meteo.com/v1/elevation?latitude=${p[0].toFixed(5)}&longitude=${p[1].toFixed(5)}`)
+    .then(r => r.json()).then(j => { if(j.elevation && j.elevation.length && isFinite(j.elevation[0])){ demAlt = j.elevation[0]; demAt = p; if(altSm == null){ altSm = demAlt; render(); } } })
+    .catch(() => {}).finally(() => { demBusy = false; });
+}
 let smoothT = 0, altSm = null, altRef = null, altRefD = null, lastIdle = null;
 function smooth(v, t){
   if(v <= MOVING){ smoothT = t; return 0; }                   // stilstaan: meteen 0
@@ -727,8 +736,10 @@ function onFix(p){
   if(S.dest && !S.dest.route && !S.dest.triedRoute){ S.dest.triedRoute = true; planRoute(); }
   if(c.accuracy > MAXACC){ render(); return; }
 
-  if(c.altitude != null && (c.altitudeAccuracy == null || c.altitudeAccuracy <= 25)){
-    altSm = altSm == null ? c.altitude : altSm + 0.15 * (c.altitude - altSm);   // gedempte hoogte
+  let altIn = (c.altitude != null && (c.altitudeAccuracy == null || c.altitudeAccuracy <= 50)) ? c.altitude : null;
+  if(altIn == null && (S.showAlt || S.ski)){ demFetch(here); altIn = demAlt; }   // geen gps-hoogte: hoogtekaart
+  if(altIn != null){
+    altSm = altSm == null ? altIn : altSm + 0.15 * (altIn - altSm);   // gedempte hoogte
     if(S.status === 'run'){
       if(altRef == null) altRef = altSm;
       if(altSm - altRef >= 3){ S.climb += altSm - altRef; altRef = altSm; }       // stijging pas tellen boven 3 m ruis
@@ -999,10 +1010,12 @@ $('newBtn').onclick = () => {
 $('ovBtn').onclick = () => setOverlay(!S.overlay);
 $('followBtn').onclick = () => setFollow(!follow);
 $('mapBtn').onclick = () => setMapHidden(!S.mapHidden);
-function setAlt(on){ S.showAlt = on; document.body.classList.toggle('alt', on); $('altBtn').classList.toggle('on', on); save(true); setTimeout(fitMap, 30); }
+function setAlt(on){ S.showAlt = on; document.body.classList.toggle('alt', on); $('altBtn').classList.toggle('on', on); save(true); setTimeout(fitMap, 30);
+  if(on && altSm == null && pos) demFetch(pos);
+  render(); }
 $('headBtn').onclick = () => setHeadUp(!S.headUp);
 $('head2').onclick = () => setHeadUp(!S.headUp);
-$('altBtn').onclick = () => setAlt(!S.showAlt);
+$('altBtn').onclick = () => { setAlt(!S.showAlt); if(S.showAlt) msg(altSm == null ? 'Hoogte: wacht op de eerste meting…' : 'Hoogte staat aan.'); };
 $('voiceBtn').onclick = toggleVoice;
 $('voice2').onclick = toggleVoice;
 (() => {                                     // lang drukken op Stem = andere stem
