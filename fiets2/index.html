@@ -675,9 +675,11 @@ function destText(){
   const rem = remaining(); if(rem == null) return null;
   const v = (avgKmh() || 16) / 3.6;                       // zonder gemiddelde: reken met 16 km/u
   const eta = new Date(Date.now() + rem / v * 1000);
-  return {km: nl(rem/1000, rem < 10000 ? 2 : 1), eta: eta.toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'})};
+  const min = Math.max(1, Math.round(rem / v / 60));
+  return {km: nl(rem/1000, rem < 10000 ? 2 : 1), eta: eta.toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'}),
+          left: min < 60 ? `${min} min` : `${Math.floor(min/60)}:${String(min % 60).padStart(2, '0')} u`};
 }
-function renderDest(){ renderNav(); $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (S.dest && S.dest.route)); const t = destText(); $('destInfo').textContent = t ? `nog ${t.km} km · ~${t.eta}` : 'wacht op gps…'; }
+function renderDest(){ renderNav(); $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (S.dest && S.dest.route)); const t = destText(); $('destInfo').textContent = t ? `nog ${t.km} km · ${t.left} · ~${t.eta}` : 'wacht op gps…'; }
 $('destClear').onclick = () => { S.dest = null; save(true); showDest(); notify(); };
 
 /* ---------- Rijrichting (kaart draait mee) ---------- */
@@ -1108,7 +1110,7 @@ function v2Render(){
   const now = new Date(), dtx = S.dest ? destText() : null, eta = dtx ? dtx.eta : '';
   const clock = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
   $('v2T1').innerHTML = `${hms(elapsed())} · ${nl(S.dist/1000, 2)} km` + (dtx ? '' : ` <span style="color:#cfe3d5;font-weight:600;font-size:17px">· ${clock}</span>`);
-  $('v2T2').textContent = !S.dest ? '' : dtx ? `${clock} · aankomst ${eta} · ${dtx.km.replace(/,(\d)\d$/, ',$1')} km` : `${$('destName').textContent.replace(/^[→\s]+/, '')} · ${$('destInfo').textContent}`;
+  $('v2T2').textContent = !S.dest ? '' : dtx ? `${clock} → ${eta} · nog ${dtx.left} · ${dtx.km.replace(/,(\d)\d$/, ',$1')} km` : `${$('destName').textContent.replace(/^[→\s]+/, '')} · ${$('destInfo').textContent}`;
   const go = $('v2Go'); go.firstChild.textContent = $('mainBtn').textContent; go.classList.toggle('pause', S.status === 'run');
   document.body.classList.toggle('idle', !(S.status === 'run' || S.status === 'pause'));
   $('v2Follow').classList.toggle('on', follow); $('v2Head').classList.toggle('on', !!S.headUp); $('v2Voice').classList.toggle('on', !!S.voice);
