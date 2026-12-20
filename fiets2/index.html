@@ -273,6 +273,8 @@
   <button class="small" id="fsBtn">⛶ Volledig scherm</button>
   <button class="small" id="mapBtn">Kaart verbergen</button>
   <button class="small" id="gpxBtn" disabled>⬇ GPX</button>
+  <button class="small" id="gpxInBtn">⬆ GPX openen</button>
+  <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
 </div>
 
 <form class="search" id="searchForm">
@@ -316,6 +318,7 @@
 <ul>
 <li><b>Bestemming:</b> typ een adres of plaats in het zoekveld boven de kaart, of houd lang je vinger op de kaart en kies <b>📍 Hierheen fietsen</b>.</li>
 <li><b>🏠 Naar huis:</b> tik 🏠 naast Zoek voor een route naar huis (Prinsessekade 37, Haarlem). Ander thuisadres: typ het in het zoekveld en houd 🏠 ingedrukt.</li>
+<li><b>⬆ GPX openen:</b> laad een route uit een GPX-bestand, bijvoorbeeld van Komoot of Garmin. Je volgt hem met pijlen en aankomsttijd; raak je van de route af, dan krijg je een waarschuwing in plaats van een nieuwe route.</li>
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
 <li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
@@ -585,6 +588,36 @@ async function setHome(){
 }
 longPress($('homeBtn'), goHome, setHome, 800);
 
+/* ---------- GPX openen: route volgen met pijlen ---------- */
+function parseGpx(txt){
+  const x = new DOMParser().parseFromString(txt, 'application/xml');
+  if(x.querySelector('parsererror')) throw new Error('geen geldig GPX-bestand');
+  let pts = [...x.getElementsByTagName('trkpt')];
+  if(pts.length < 2) pts = [...x.getElementsByTagName('rtept')];
+  if(pts.length < 2) pts = [...x.getElementsByTagName('wpt')];
+  const route = pts.map(p => [+p.getAttribute('lat'), +p.getAttribute('lon')]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  const thin = [route[0]];                                         // punten dichter dan 3 m bij elkaar overslaan
+  for(const p of route.slice(1)) if(dist(thin.at(-1), p) >= 3) thin.push(p);
+  if(thin.at(-1) !== route.at(-1)) thin.push(route.at(-1));
+  const nm = (x.querySelector('trk > name, rte > name, metadata > name') || {}).textContent;
+  return {route: thin, name: (nm || '').trim()};
+}
+async function openGpx(file){
+  try{
+    const {route, name} = parseGpx(await file.text());
+    if(route.length < 2){ msg('Geen route gevonden in dit bestand.'); return; }
+    const cum = [0]; for(let i = 1; i < route.length; i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
+    const end = route.at(-1);
+    S.dest = {name: '📄 ' + (name || file.name.replace(/\.gpx$/i, '')), lat:end[0], lon:end[1], via:[], route, cum, turns: calcTurns(route, cum), gpx:true};
+    turnWarned = -1; turnSpoken = {idx:-1, st:0};
+    save(true); showDest(); map.fitBounds(L.latLngBounds(route), {padding:[30, 30]}); setFollow(false);
+    document.body.classList.remove('v2sheet');
+    msg(`GPX-route geladen: ${nl(cum.at(-1)/1000, 1)} km. Tik ◎ Volgen als je gaat rijden.`);
+  }catch(e){ msg('GPX openen mislukt: ' + e.message); }
+}
+$('gpxInBtn').onclick = () => $('gpxFile').click();
+$('gpxFile').onchange = e => { const f = e.target.files[0]; if(f) openGpx(f); e.target.value = ''; };
+
 async function setDest(name, lat, lon){
   S.dest = {name, lat, lon, via:[], route:null, cum:null}; save(true); showDest();
   if(!pos){ msg('Bestemming gezet — route volgt zodra er gps is.'); return; }
@@ -816,7 +849,10 @@ function onFix(p){
   if(S.dest && S.dest.route && c.accuracy <= 25){        // afwijking van de route: 3 metingen > 50 m → herberekenen
     remaining();
     offCount = lastOff > Math.max(50, c.accuracy * 2) ? offCount + 1 : 0;
-    if(offCount >= 3 && Date.now() - (S.dest.replanAt || 0) > 20000){ S.dest.replanAt = Date.now(); planRoute(true); }
+    if(offCount >= 3 && S.dest.gpx){                                // GPX-route: niet herberekenen, wel waarschuwen
+      if(Date.now() - (S.dest.offWarn || 0) > 30000){ S.dest.offWarn = Date.now(); msg(`Je bent ${Math.round(lastOff)} m van de GPX-route af.`); if(S.voice) say(`Je bent ${Math.round(lastOff)} meter van de route af.`); }
+    }
+    else if(offCount >= 3 && Date.now() - (S.dest.replanAt || 0) > 20000){ S.dest.replanAt = Date.now(); planRoute(true); }
   }
   render();
   if(S.status === 'run' && t - lastNotify > 10000) notify();
