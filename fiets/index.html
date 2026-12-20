@@ -191,6 +191,7 @@
   body.v2.idle #v2Stop{display:none}
   body.v2 #gpxBtn{font-weight:800}
   body.v2 #gpxBtn:disabled{opacity:.6}
+  #homeBtn{font-size:20px;padding:6px 10px}
   #v2Zoom{left:10px;bottom:calc(env(safe-area-inset-bottom) + 96px);display:flex;flex-direction:column;gap:8px;background:none;box-shadow:none}
   #v2Zoom button{width:48px;height:48px;border-radius:50%;border:0;padding:0;font-size:26px;font-weight:800;background:rgba(15,26,20,.9);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
   body.v2.planning #v2Zoom{bottom:calc(env(safe-area-inset-bottom) + 150px)}
@@ -276,6 +277,7 @@
 <form class="search" id="searchForm">
   <input id="q" type="search" placeholder="📍 Bestemming of knooppunten (bv. 23 45 12)" autocomplete="off">
   <button class="small" type="submit">Zoek</button>
+  <button class="small" type="button" id="homeBtn" title="Naar huis (lang drukken: getypt adres als thuis opslaan)">🏠</button>
 </form>
 <ul id="results"></ul>
 <div id="plan">
@@ -312,6 +314,7 @@
 <h2>Navigeren</h2>
 <ul>
 <li><b>Bestemming:</b> typ een adres of plaats in het zoekveld boven de kaart, of houd lang je vinger op de kaart en kies <b>📍 Hierheen fietsen</b>.</li>
+<li><b>🏠 Naar huis:</b> tik 🏠 naast Zoek voor een route naar huis (Prinsessekade 37, Haarlem). Ander thuisadres: typ het in het zoekveld en houd 🏠 ingedrukt.</li>
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
 <li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
@@ -554,6 +557,33 @@ map.on('contextmenu', e => {                       // lang drukken op de kaart
   L.popup().setLatLng(e.latlng).setContent('<button id="goHere" style="font:inherit;font-weight:650;border:0;border-radius:10px;padding:10px 14px;background:#7ee08a;color:#0b2410">📍 Hierheen fietsen</button>').openOn(map);
   setTimeout(() => { const b = document.getElementById('goHere'); if(b) b.onclick = () => { map.closePopup(); setDest('Gekozen punt op de kaart', e.latlng.lat, e.latlng.lng); }; }, 0);
 });
+/* ---------- Thuis ---------- */
+const HOMEKEY = 'fiets-thuis';                                    // gedeeld door Fietsteller 1 en 2
+function getHome(){ try{ return JSON.parse(localStorage.getItem(HOMEKEY)) || {q:'Prinsessekade 37, Haarlem'}; }catch(e){ return {q:'Prinsessekade 37, Haarlem'}; } }
+async function geocodeOne(q){
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=nl&countrycodes=nl&q=${encodeURIComponent(q)}`);
+  const l = await r.json(); return l.length ? [+l[0].lat, +l[0].lon] : null;
+}
+async function goHome(){
+  const h = getHome();
+  if(h.lat == null){
+    msg('Thuisadres opzoeken…');
+    try{ const c = await geocodeOne(h.q); if(!c){ msg(`Thuisadres "${h.q}" niet gevonden.`); return; } h.lat = c[0]; h.lon = c[1]; localStorage.setItem(HOMEKEY, JSON.stringify(h)); }
+    catch(e){ msg('Thuisadres opzoeken mislukt — geen internet?'); return; }
+  }
+  document.body.classList.remove('v2search');
+  setDest('🏠 Thuis', h.lat, h.lon);
+}
+async function setHome(){
+  const q = $('q').value.trim();
+  if(!q){ msg(`Thuis is nu: ${getHome().q}. Typ een ander adres en houd 🏠 ingedrukt om het te wijzigen.`); return; }
+  msg('Adres opzoeken…');
+  try{ const c = await geocodeOne(q); if(!c){ msg('Adres niet gevonden.'); return; }
+    localStorage.setItem(HOMEKEY, JSON.stringify({q, lat:c[0], lon:c[1]})); $('q').value = ''; msg(`Thuis ingesteld: ${q}.`); }
+  catch(e){ msg('Opzoeken mislukt — geen internet?'); }
+}
+longPress($('homeBtn'), goHome, setHome, 800);
+
 async function setDest(name, lat, lon){
   S.dest = {name, lat, lon, via:[], route:null, cum:null}; save(true); showDest();
   if(!pos){ msg('Bestemming gezet — route volgt zodra er gps is.'); return; }
