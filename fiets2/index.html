@@ -797,11 +797,13 @@ function smooth(v, t){
 }
 /* ---------- GPS ---------- */
 function gpsStatus(text, color){ $('gps').querySelector('span').textContent = text; $('gps').querySelector('i').style.background = color; }
+let firstFix = true;
 function onFix(p){
   const c = p.coords, t = Date.now(), here = [c.latitude, c.longitude];
   pos = here; me.setLatLng(here); if(!map.hasLayer(me)) me.addTo(map);
   if(c.accuracy <= MAXACC) updHeading(c, here);
-  if(follow) followTo(here, Math.max(map.getZoom(), 16));
+  if(follow) followTo(here, firstFix ? Math.max(map.getZoom(), 16) : map.getZoom());   // daarna de zoom van de gebruiker houden
+  firstFix = false;
   gpsStatus(`± ${Math.round(c.accuracy)} m`, c.accuracy <= 10 ? 'var(--go)' : c.accuracy <= MAXACC ? 'var(--warn)' : 'var(--stop)');
   if(S.dest && S.dest.via && S.dest.via.length && dist(here, S.dest.via[0]) < 60){ speakKp(S.dest.kps); S.dest.via.shift(); if(S.dest.kps && S.dest.kps.length > 1) S.dest.kps.shift(); save(true); showDest(); }  // knooppunt gepasseerd
   if(S.dest && !S.dest.route && !S.dest.triedRoute){ S.dest.triedRoute = true; planRoute(); }
