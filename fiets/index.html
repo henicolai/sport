@@ -164,7 +164,7 @@
   .ants{animation:ants 1s linear infinite}
   @keyframes ants{to{stroke-dashoffset:-20}}
 
-  /* ---------- Fietsteller 2: kaart over het hele scherm, de rest zweeft erover ---------- */
+  /* ---------- Opmaak 'kaart over het hele scherm' (Fietsteller 1, /fiets/), de rest zweeft erover ---------- */
   #v2{display:none}
   body.v2{overflow:hidden;padding:0}
   body.v2 > header, body.v2 #speedCard, body.v2 .grid, body.v2 > .btns, body.v2 > .tools, body.v2 > #destBar, body.v2 #msg:empty,
@@ -228,7 +228,7 @@
 </head>
 <body>
 <header>
-  <h1>🚲 Fietsteller <a href="../index.html">⛸️ schaatsen</a> <a href="over.html" title="Over de Fietsteller">ⓘ</a> <a href="#" id="helpBtn" title="Handleiding">❓</a></h1>
+  <h1>🚲 Fietsteller <a href="../index.html">⛸️ schaatsen</a> <a href="over.html" title="Over de Fietsteller">ⓘ</a> <a href="#" id="helpBtn" title="Handleiding">❓</a> <a href="../fiets/" id="to1" title="Fietsteller: kaart over het hele scherm">🗺️</a></h1>
   <div id="gps"><i></i><span>gps uit</span></div>
 </header>
 
@@ -330,12 +330,12 @@
 <li>Na elke afdaling (minstens 40 m hoogteverschil) zie en hoor je hoeveel meter je daalde, je topsnelheid en de afstand.</li>
 <li>Draag de telefoon in een binnenzak: kou maakt de accu snel leeg.</li>
 </ul>
-<h2>Fietsteller 2</h2>
+<h2>Twee opmaken</h2>
 <ul>
-<li>Op <a href="../fiets2/" style="color:var(--acc)">henicolai.github.io/sport/fiets2</a> staat Fietsteller 2: dezelfde app met de kaart over het hele scherm. Zet hem apart op je beginscherm; hij heeft een eigen pictogram met een 2.</li>
-<li>Rechts op de kaart: 🔍 zoeken, ◎ volgen, 🧭 rijrichting, 🔊 stem (lang drukken voor een andere stem) en ⋯ voor alle andere knoppen.</li>
-<li>Onderin: tijd, afstand en Start/Pauze. Stoppen: tik twee keer op de rode ⏹ rechts, of houd Pauze een seconde ingedrukt.</li>
-<li>Beide apps houden elk hun eigen rit bij.</li>
+<li><b>Fietsteller</b> (<a href="../fiets/" style="color:var(--acc)">fiets.henknicolai.nl</a>): de kaart over het hele scherm.</li>
+<li><b>Fietsteller 2</b> (<a href="../fiets2/" style="color:var(--acc)">henicolai.github.io/sport/fiets2</a>): de klassieke opmaak met de gegevens boven de kaart. Eigen pictogram met een 2.</li>
+<li>Bij de kaart-opmaak zitten rechts 🔍 zoeken, ◎ volgen, 🧭 rijrichting, 🔊 stem (lang drukken voor een andere stem), ⏹ stop en ⋯ voor alle andere knoppen. Onderin: tijd, afstand, klok en Start/Pauze. Stoppen: tik twee keer op ⏹, of houd Pauze ingedrukt.</li>
+<li>Beide apps houden elk hun eigen rit bij; het thuisadres en het wachtwoord delen ze.</li>
 </ul>
 <h2>Tips</h2>
 <ul>
@@ -357,7 +357,7 @@
   <div class="v2f" id="v2Search"><div class="v2Head">Bestemming<button class="small" id="v2SearchClose">✕</button></div></div>
   <div class="v2f" id="v2Sheet"><div class="v2Head">Meer<button class="small" id="v2SheetClose">✕</button></div>
     <div class="v2Row" id="v2RowBtns"></div>
-    <div id="v2Links"><button class="small" id="v2To1">🚲 Fietsteller 1</button><button class="small" id="v2Skate">⛸️ Schaatsen</button><button class="small" id="v2Help">❓ Handleiding</button></div>
+    <div id="v2Links"><button class="small" id="v2To1">🚲 Fietsteller 2</button><button class="small" id="v2Skate">⛸️ Schaatsen</button><button class="small" id="v2Help">❓ Handleiding</button></div>
   </div>
 </div>
 <div id="lock"><button id="unlock"><b></b>Houd ingedrukt om te ontgrendelen</button></div>
@@ -366,9 +366,11 @@
 <script src="leaflet-rotate.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const V2 = /\/fiets2\//.test(location.pathname);          // Fietsteller 2: kaart over het hele scherm
+const IS2 = /\/fiets2\//.test(location.pathname);       // /fiets2/ = Fietsteller 2 (klassieke opmaak)
+const V2 = !IS2;                                            // /fiets/  = Fietsteller (kaart over het hele scherm)
 if(V2) document.body.classList.add('v2');
-const KEY = V2 ? 'fietsteller2-v1' : 'fietsteller-v1', TAG = V2 ? 'fietsteller2' : 'fietsteller';
+if(!IS2) { const t = document.getElementById('to1'); if(t) t.remove(); }
+const KEY = IS2 ? 'fietsteller2-v1' : 'fietsteller-v1', TAG = IS2 ? 'fietsteller2' : 'fietsteller';
 const MAXACC = 30, MOVING = 0.8;            // m/s ≈ 3 km/u: daaronder sta je stil
 
 let S = Object.assign({status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, ski:false, skiRuns:[], skiPh:null, skiExt:null, runCur:null,
@@ -1163,7 +1165,7 @@ startGps();                                    // gps meteen aan, zodat de kaart
 if(S.status === 'run') keepAwake();
 render();
 
-/* ---------- Fietsteller 2 ---------- */
+/* ---------- Opmaak kaart over het hele scherm ---------- */
 function v2Render(){
   $('v2V').textContent = nl(curV * 3.6);
   const a = avgKmh();
@@ -1195,7 +1197,7 @@ function v2Init(){
   $('v2SheetClose').onclick = () => panel('v2sheet', false);
   ['planBtn', 'lockBtn', 'stopBtn', 'gpxBtn', 'fsBtn'].forEach(id => $(id).addEventListener('click', () => panel('v2sheet', false)));
   $('v2Help').onclick = e => { e.preventDefault(); panel('v2sheet', false); $('helpBtn').onclick(e); };
-  $('v2To1').onclick = () => location.assign(new URL('../fiets/', location.href).href);
+  $('v2To1').onclick = () => location.assign(new URL('../fiets2/', location.href).href);
   $('v2Skate').onclick = () => location.assign(new URL('../index.html', location.href).href);
   $('results').addEventListener('click', () => setTimeout(() => panel('v2search', false), 50));
   $('v2Follow').onclick = () => { setFollow(!follow); v2Render(); };
@@ -1214,7 +1216,7 @@ function v2Init(){
   longPress($('v2Go'), () => $('mainBtn').onclick(), () => { if(!$('stopBtn').disabled){ cmd('stop'); msg('Rit gestopt.'); } }, 1000,
     on => { cancelAnimationFrame(raf); bar.style.width = 0; if(on && S.status !== 'idle'){ t0 = Date.now(); const st = () => { bar.style.width = Math.min(100, (Date.now() - t0) / 10) + '%'; raf = requestAnimationFrame(st); }; st(); } });
   map.on('click', () => { panel('v2sheet', false); });
-  if(!S.v2Seen){ S.v2Seen = true; save(true); msg('Fietsteller 2: houd Pauze ingedrukt om te stoppen. Alle andere knoppen zitten onder ⋯.'); setTimeout(() => msg(''), 9000); }
+  if(!S.v2Seen){ S.v2Seen = true; save(true); msg('Nieuwe opmaak: houd Pauze ingedrukt om te stoppen. Alle andere knoppen zitten onder ⋯.'); setTimeout(() => msg(''), 9000); }
   v2Render();
 }
 function longPress(el, tap, hold, ms, onPress){

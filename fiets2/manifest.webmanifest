@@ -2,7 +2,7 @@
   "id": "/sport/fiets2/",
   "name": "Fietsteller 2",
   "short_name": "Fiets 2",
-  "description": "Fietsteller met de kaart over het hele scherm",
+  "description": "Fietsteller in de klassieke opmaak",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

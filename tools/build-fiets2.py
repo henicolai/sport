@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Maakt fiets2/ (Fietsteller 2) uit fiets/. Draai dit na elke wijziging in fiets/index.html of fiets/sw.js.
-Beide apps delen dezelfde code; op /fiets2/ zet de pagina zelf de kaart-over-het-hele-scherm-opmaak aan (V2)."""
+Beide apps delen dezelfde code; op /fiets/ staat de kaart-over-het-hele-scherm-opmaak (V2), op /fiets2/ de klassieke opmaak."""
 import json, re, pathlib
 R = pathlib.Path(__file__).resolve().parent.parent
 src, dst = R / 'fiets', R / 'fiets2'
@@ -21,6 +21,6 @@ w = w.replace("startsWith('fietsteller-v')", "startsWith('fietsteller2-v')")
 (dst / 'sw.js').write_text(w)
 m = json.loads((src / 'manifest.webmanifest').read_text())
 m.update({'id': '/sport/fiets2/', 'name': 'Fietsteller 2', 'short_name': 'Fiets 2',
-          'description': 'Fietsteller met de kaart over het hele scherm'})
+          'description': 'Fietsteller in de klassieke opmaak'})
 (dst / 'manifest.webmanifest').write_text(json.dumps(m, ensure_ascii=False, indent=2))
 print('fiets2 bijgewerkt')
