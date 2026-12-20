@@ -1002,7 +1002,15 @@ $('mainBtn').onclick = async () => {
 $('stopBtn').onclick = () => cmd('stop');
 let newArmed = 0;
 $('newBtn').onclick = () => {
-  if(S.status !== 'idle' && Date.now() - newArmed > 3000){ newArmed = Date.now(); msg('Tik nogmaals op Nw rit om de huidige rit te wissen.'); return; }
+  const nb = $('newBtn');
+  if(S.status !== 'idle' && Date.now() - newArmed > 3000){
+    newArmed = Date.now(); nb.textContent = 'Wissen? Tik nog eens'; nb.style.background = 'var(--stop)'; nb.style.color = '#fff';
+    msg('Tik nogmaals op Nw rit om de huidige rit te wissen.');
+    setTimeout(() => { if(Date.now() - newArmed >= 3000){ nb.textContent = '↺ Nw rit'; nb.style.background = nb.style.color = ''; } }, 3100);
+    return;
+  }
+  nb.textContent = '↺ Nw rit'; nb.style.background = nb.style.color = ''; newArmed = 0;
+  document.body.classList.remove('v2sheet');
   Object.assign(S, {status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, skiRuns:[], skiPh:null, skiExt:null, runCur:null, track:[]});
   S.dest = null; showDest();                                       // geplande route en bestemming ook weg
   last = null; curV = 0; altRef = null; altRefD = null; skiShow(); drawTrack(); save(true); render(); notify(); msg('Klaar voor een nieuwe rit.');
