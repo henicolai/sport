@@ -297,7 +297,7 @@
 <ol>
 <li>Druk op <b>Start</b>. Sta locatie en meldingen toe: dan staat de rit ook op je horloge, met Pauze en Stop.</li>
 <li>Bovenaan zie je je snelheid, met gemiddelde en maximum ernaast; daaronder tijd en afstand.</li>
-<li><b>⛰️ Hoogte</b> (bij de kaartknoppen) toont ook hoogte en gestegen meters. <b>↺ Nw rit</b> begint opnieuw.</li>
+<li><b>⛰️ Hoogte</b> (bij de kaartknoppen) toont ook hoogte en gestegen meters. <b>↺ Nw rit</b> begint opnieuw en wist ook de geplande route.</li>
 <li><b>🔒</b> vergrendelt het scherm tegen per ongeluk tikken; ontgrendelen door de knop ingedrukt te houden.</li>
 <li><b>⬇ GPX</b> bewaart je gereden rit en je geplande route als GPX-bestand.</li>
 </ol>
@@ -1005,6 +1005,7 @@ let newArmed = 0;
 $('newBtn').onclick = () => {
   if(S.status !== 'idle' && Date.now() - newArmed > 3000){ newArmed = Date.now(); msg('Tik nogmaals op Nw rit om de huidige rit te wissen.'); return; }
   Object.assign(S, {status:'idle', elapsed:0, runSince:null, dist:0, maxV:0, moving:0, climb:0, desc:0, skiRuns:[], skiPh:null, skiExt:null, runCur:null, track:[]});
+  S.dest = null; showDest();                                       // geplande route en bestemming ook weg
   last = null; curV = 0; altRef = null; altRefD = null; skiShow(); drawTrack(); save(true); render(); notify(); msg('Klaar voor een nieuwe rit.');
 };
 $('ovBtn').onclick = () => setOverlay(!S.overlay);
