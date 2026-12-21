@@ -1068,7 +1068,7 @@ function cmd(c){
   save(true); render(); notify(true);
   speak(S.status === 'run' ? [c === 'start' ? {c:'start', t:'Rit gestart.'} : {c:'hervat', t:'Rit hervat.'}]
       : S.status === 'pause' ? [{c:'pauze', t:'Pauze.'}]
-      : [{c:'stop', t:'Rit gestopt.'}, `${spokenKm(S.dist)} in ${spokenDur(S.elapsed)}`], true);
+      : [{c:'stop', t:'Rit gestopt.'}, `${spokenKm(S.dist)} in ${spokenDur(S.elapsed)}.` + (avgKmh() != null ? ` Gemiddeld ${nl(avgKmh(), 1).replace(/,0$/, '')} kilometer per uur.` : '')], true);
   if(navigator.vibrate) navigator.vibrate(120);
 }
 $('mainBtn').onclick = async () => {
