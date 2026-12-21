@@ -199,9 +199,9 @@
   body.v2.planning #v2Bar{display:none}
   #v2Bar .t{flex:1;min-width:0;line-height:1.2}
   #v2T1{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-  #v2T2{font-size:15px;color:#fff;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #v2T2{font-size:20px;color:#fff;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #v2T2:empty{display:none}
-  #v2Go{width:auto;min-width:100px;padding:15px 16px;font-size:18px;border-radius:12px;position:relative;overflow:hidden}
+  #v2Go{width:auto;min-width:92px;padding:15px 12px;font-size:18px;border-radius:12px;position:relative;overflow:hidden}
   #v2Go.pause{background:var(--warn);color:#3a2a00}
   #v2Go b{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--stop)}
   body.v2 #msg:not(:empty){position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 86px);z-index:1600;margin:0;
@@ -1179,7 +1179,7 @@ function v2Render(){
   const now = new Date(), dtx = S.dest ? destText() : null, eta = dtx ? dtx.eta : '';
   const clock = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
   $('v2T1').innerHTML = `${hms(elapsed())} · ${nl(S.dist/1000, 2)} km <span style="color:#cfe3d5;font-weight:600;font-size:17px">· ${clock}</span>`;
-  $('v2T2').textContent = !S.dest ? '' : dtx ? `aankomst ${eta} · ${dtx.left} · ${dtx.km.replace(/,(\d)\d$/, ',$1')} km` : `${$('destName').textContent.replace(/^[→\s]+/, '')} · ${$('destInfo').textContent}`;
+  $('v2T2').textContent = !S.dest ? '' : dtx ? `🏁 ${eta} · ${dtx.left} · ${(+dtx.km.replace(',', '.') >= 10 ? String(Math.round(+dtx.km.replace(',', '.'))) : dtx.km.replace(/,(\d)\d$/, ',$1'))} km` : `${$('destName').textContent.replace(/^[→\s]+/, '')} · ${$('destInfo').textContent}`;
   const go = $('v2Go'); go.firstChild.textContent = $('mainBtn').textContent; go.classList.toggle('pause', S.status === 'run');
   document.body.classList.toggle('idle', !(S.status === 'run' || S.status === 'pause'));
   $('v2Follow').classList.toggle('on', follow); $('v2Head').classList.toggle('on', !!S.headUp); $('v2Voice').classList.toggle('on', !!S.voice);
