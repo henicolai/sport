@@ -1178,7 +1178,7 @@ function v2Render(){
   $('v2Extra').innerHTML = ex.join('<br>');
   const now = new Date(), dtx = S.dest ? destText() : null, eta = dtx ? dtx.eta : '';
   const clock = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
-  $('v2T1').innerHTML = `${hms(elapsed())} · ${nl(S.dist/1000, 2)} km <span style="color:#cfe3d5;font-weight:600;font-size:17px">· ${clock}</span>`;
+  $('v2T1').innerHTML = `${hms(elapsed())} · ${nl(S.dist/1000, S.dist >= 100000 ? 1 : 2)} km <span style="color:#fff;font-weight:700">· ${clock}</span>`;
   $('v2T2').textContent = !S.dest ? '' : dtx ? `🏁 ${eta} · ${dtx.left} · ${(+dtx.km.replace(',', '.') >= 10 ? String(Math.round(+dtx.km.replace(',', '.'))) : dtx.km.replace(/,(\d)\d$/, ',$1'))} km` : `${$('destName').textContent.replace(/^[→\s]+/, '')} · ${$('destInfo').textContent}`;
   const go = $('v2Go'); go.firstChild.textContent = $('mainBtn').textContent; go.classList.toggle('pause', S.status === 'run');
   document.body.classList.toggle('idle', !(S.status === 'run' || S.status === 'pause'));
