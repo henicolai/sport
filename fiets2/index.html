@@ -318,7 +318,7 @@
 <ul>
 <li><b>Bestemming:</b> typ een adres of plaats in het zoekveld boven de kaart, of houd lang je vinger op de kaart en kies <b>📍 Hierheen fietsen</b>.</li>
 <li><b>🏠 Naar huis:</b> tik 🏠 naast Zoek voor een route naar huis (Prinsessekade 37, Haarlem). Ander thuisadres: typ het in het zoekveld en houd 🏠 ingedrukt.</li>
-<li><b>⬆ GPX openen:</b> laad een route uit een GPX-bestand, bijvoorbeeld van Komoot of Garmin. Je volgt hem met pijlen en aankomsttijd; raak je van de route af, dan krijg je een waarschuwing in plaats van een nieuwe route.</li>
+<li><b>⬆ GPX openen:</b> laad een route uit een GPX-bestand, bijvoorbeeld van Komoot of Garmin. Je volgt hem met pijlen en aankomsttijd; raak je meer dan 30 m van de route af, dan krijg je een waarschuwing in plaats van een nieuwe route.</li>
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
 <li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
@@ -852,11 +852,11 @@ function onFix(p){
   }
   if(S.dest && S.dest.route && c.accuracy <= 25){        // afwijking van de route: 3 metingen > 50 m → herberekenen
     remaining();
-    offCount = lastOff > Math.max(50, c.accuracy * 2) ? offCount + 1 : 0;
-    if(offCount >= 3 && S.dest.gpx){                                // GPX-route: niet herberekenen, wel waarschuwen
+    offCount = lastOff > Math.max(30, c.accuracy * 1.5) ? offCount + 1 : 0;   // sneller herberekenen: 30 m, 2 metingen
+    if(offCount >= 2 && S.dest.gpx){                                // GPX-route: niet herberekenen, wel waarschuwen
       if(Date.now() - (S.dest.offWarn || 0) > 30000){ S.dest.offWarn = Date.now(); msg(`Je bent ${Math.round(lastOff)} m van de GPX-route af.`); if(S.voice) say(`Je bent ${Math.round(lastOff)} meter van de route af.`); }
     }
-    else if(offCount >= 3 && Date.now() - (S.dest.replanAt || 0) > 20000){ S.dest.replanAt = Date.now(); planRoute(true); }
+    else if(offCount >= 2 && Date.now() - (S.dest.replanAt || 0) > 10000){ S.dest.replanAt = Date.now(); planRoute(true); }
   }
   render();
   if(S.status === 'run' && t - lastNotify > 10000) notify();
