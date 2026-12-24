@@ -286,7 +286,7 @@
 <div id="plan">
   <div id="planHint">Tik knooppunten aan in de volgorde waarin je wilt fietsen. Tik ergens anders op de kaart voor een los punt 📍.</div>
   <div id="planSeq"></div>
-  <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
+  <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planLoop">⟲ Rondrit</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
 </div>
 <div id="mapWrap"><div id="map"></div>
   <div id="mini"><div id="miniTxt"><div class="mt"><b id="miniV">0,0</b><small> km/u</small><div id="miniSub">0,00 km</div></div>
@@ -320,7 +320,7 @@
 <li><b>🏠 Naar huis:</b> tik 🏠 naast Zoek voor een route naar huis (Prinsessekade 37, Haarlem). Ander thuisadres: typ het in het zoekveld en houd 🏠 ingedrukt.</li>
 <li><b>⬆ GPX openen:</b> laad een route uit een GPX-bestand, bijvoorbeeld van Komoot of Garmin. Je volgt hem met pijlen en aankomsttijd; raak je meer dan 30 m van de route af, dan krijg je een waarschuwing in plaats van een nieuwe route.</li>
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
-<li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>✓ Klaar</b> berekent de route.</li>
+<li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>⟲ Rondrit</b> voegt de terugweg naar je beginpunt toe, <b>✓ Klaar</b> sluit de planner.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
 <li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; houd de knop ingedrukt om een andere stem te kiezen.</li>
 </ul>
@@ -516,7 +516,7 @@ const FREE = '📍';
 function kpName(k){ return (k.every(r => r !== FREE) ? 'Knooppunt ' : 'Route ') + k.join(' → '); }
 function planAdd(ref, lat, lon){
   const d = S.dest;
-  if(!d || !d.kps) S.dest = {name:kpName([ref]), lat, lon, via:[], kps:[ref], route:null, cum:null};
+  if(!d || !d.kps) S.dest = {name:kpName([ref]), lat, lon, via:[], kps:[ref], route:null, cum:null, start: pos ? pos.slice() : null};
   else {
     const near = dist([d.lat, d.lon], [lat, lon]);
     if(d.kps.at(-1) === ref && near < (ref === FREE ? 15 : 700)) return;   // zelfde punt nog eens
@@ -530,6 +530,11 @@ function planReplan(){ if(replanning){ planPending = true; return; } planRoute('
 $('planBtn').onclick = () => setPlan(!planMode);
 $('planDone').onclick = () => { setPlan(false); if(S.dest && S.dest.route) showDest(true); };
 $('planClear').onclick = () => { S.dest = null; save(true); showDest(); renderPlan(); };
+$('planLoop').onclick = () => {                                   // terug naar het beginpunt
+  const d = S.dest, st = (d && d.start) || pos;
+  if(!d || !d.kps || !st){ msg('Tik eerst een of meer knooppunten of punten aan; ⟲ Rondrit voegt dan de terugweg naar je beginpunt toe.'); return; }
+  planAdd(FREE, st[0], st[1]); msg('Terugweg naar je beginpunt toegevoegd.');
+};
 $('planUndo').onclick = () => {
   const d = S.dest; if(!d || !d.kps) return;
   if(d.kps.length <= 1){ S.dest = null; }
@@ -628,6 +633,12 @@ async function setDest(name, lat, lon){
 let replanning = false, offCount = 0, lastOff = 0;
 async function planRoute(reroute){                // reroute: true = van route af, 'plan' = tijdens knooppuntenplanner
   if(!S.dest || replanning) return;
+  if(reroute === true && S.dest.route && S.dest.via && S.dest.via.length){   // gepasseerde tussenpunten niet opnieuw bezoeken
+    const d = S.dest, at = v => { let bi = 0, bd = Infinity; for(let i = 0; i < d.route.length-1; i++){ const [x] = segDist(v, d.route[i], d.route[i+1]); if(x < bd){ bd = x; bi = i; } } return d.cum[bi]; };
+    const keep = d.via.map(v => at(v) > lastDone + 20);
+    if(d.kps && d.kps.length === d.via.length + 1) d.kps = d.kps.filter((_, i) => i === d.via.length || keep[i]);
+    d.via = d.via.filter((_, i) => keep[i]);
+  }
   const pts = (pos ? [pos] : []).concat(S.dest.via || [], [[S.dest.lat, S.dest.lon]]);
   if(pts.length < 2) return;
   replanning = true;
@@ -637,7 +648,7 @@ async function planRoute(reroute){                // reroute: true = van route a
     const g = await (await fetch(u)).json();
     const route = g.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for(let i=1;i<route.length;i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
-    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum)}); turnWarned = -1; turnSpoken = {idx:-1, st:0}; S.dest.arrived = false; save(true); msg(reroute === true ? 'Route herberekend.' : '');
+    Object.assign(S.dest, {route, cum, turns: calcTurns(route, cum), bi:0}); turnWarned = -1; turnSpoken = {idx:-1, st:0}; S.dest.arrived = false; save(true); msg(reroute === true ? 'Route herberekend.' : '');
     if(reroute === true) speak([{c:'herber', t:'Route herberekend.'}]);
     else if(reroute !== 'plan') speak([{c:'berekend', t:'Route berekend.'}]);
     if(reroute === true){ if(navigator.vibrate) navigator.vibrate([150, 100, 150]); notify(true); }
@@ -658,7 +669,11 @@ function remaining(){
   const d = S.dest;
   if(!d.route) return dist(pos, [d.lat, d.lon]);
   let bi = 0, bd = Infinity, bt = 0;
-  for(let i=0;i<d.route.length-1;i++){ const [x, t] = segDist(pos, d.route[i], d.route[i+1]); if(x < bd){ bd = x; bi = i; bt = t; } }
+  const near = (from, to) => { for(let i = from; i < to; i++){ const [x, t] = segDist(pos, d.route[i], d.route[i+1]); if(x < bd){ bd = x; bi = i; bt = t; } } };
+  const n = d.route.length - 1, k = d.bi || 0;
+  near(Math.max(0, k - 30), Math.min(n, k + 600));               // eerst rond de vorige plek zoeken (rondrit, kruisende stukken)
+  if(bd > 60){ const sb = bi, sd = bd, st = bt; bd = Infinity; near(0, n); if(bd > sd - 20){ bi = sb; bd = sd; bt = st; } }
+  d.bi = bi;
   if(d.route.length < 2) bd = dist(pos, d.route[0] || [d.lat, d.lon]);
   lastOff = bd;
   const done = d.cum[bi] + bt * ((d.cum[bi+1] ?? d.cum[bi]) - d.cum[bi]);
