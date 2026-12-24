@@ -530,10 +530,11 @@ function planReplan(){ if(replanning){ planPending = true; return; } planRoute('
 $('planBtn').onclick = () => setPlan(!planMode);
 $('planDone').onclick = () => { setPlan(false); if(S.dest && S.dest.route) showDest(true); };
 $('planClear').onclick = () => { S.dest = null; save(true); showDest(); renderPlan(); };
+let loopFit = false;
 $('planLoop').onclick = () => {                                   // terug naar het beginpunt
   const d = S.dest, st = (d && d.start) || pos;
   if(!d || !d.kps || !st){ msg('Tik eerst een of meer knooppunten of punten aan; ⟲ Rondrit voegt dan de terugweg naar je beginpunt toe.'); return; }
-  planAdd(FREE, st[0], st[1]); msg('Terugweg naar je beginpunt toegevoegd.');
+  loopFit = true; planAdd(FREE, st[0], st[1]); msg('Terugweg naar je beginpunt berekenen…');
 };
 $('planUndo').onclick = () => {
   const d = S.dest; if(!d || !d.kps) return;
@@ -655,6 +656,10 @@ async function planRoute(reroute){                // reroute: true = van route a
   }catch(e){ if(!reroute){ S.dest.route = null; msg('Geen route gevonden — ik toon de afstand hemelsbreed.'); } else msg('Herberekenen mislukt — probeer het zo opnieuw.'); }
   finally { replanning = false; offCount = 0; }
   showDest(!reroute);
+  if(loopFit && !planPending && S.dest && S.dest.route){             // rondrit: hele lus in beeld, ook de terugweg
+    loopFit = false; setFollow(false); map.fitBounds(routeLine.getBounds(), {padding:[40, 40]});
+    msg(`Rondrit: ${nl(S.dest.cum.at(-1)/1000, 1)} km, terug naar je beginpunt.`);
+  }
   if(planMode) renderPlan();
   if(planPending){ planPending = false; planRoute('plan'); }   // tussentijds bijgetikt knooppunt
 }
