@@ -251,6 +251,7 @@
 </div>
 <div class="card" id="destBar">
   <div><div id="destName"></div><div id="destInfo">–</div></div>
+  <button class="small" id="destRev" title="Route omdraaien">⇄</button>
   <button class="small" id="destClear">✕</button>
 </div>
 
@@ -285,7 +286,7 @@
 <div id="plan">
   <div id="planHint">Tik knooppunten aan in de volgorde waarin je wilt fietsen. Tik ergens anders op de kaart voor een los punt 📍.</div>
   <div id="planSeq"></div>
-  <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planLoop">⟲ Rondrit</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
+  <div class="planBtns"><button class="small" id="planUndo">↶ Stap terug</button><button class="small" id="planLoop">⟲ Rondrit</button><button class="small" id="planRev">⇄ Om</button><button class="small" id="planClear">✕ Wissen</button><button class="small" id="planDone">✓ Klaar</button></div>
 </div>
 <div id="mapWrap"><div id="map"></div>
   <div id="mini"><div id="miniTxt"><div class="mt"><b id="miniV">0,0</b><small> km/u</small><div id="miniSub">0,00 km</div></div>
@@ -318,8 +319,9 @@
 <li><b>Bestemming:</b> typ een adres of plaats in het zoekveld boven de kaart, of houd lang je vinger op de kaart en kies <b>📍 Hierheen fietsen</b>.</li>
 <li><b>🏠 Naar huis:</b> tik 🏠 naast Zoek voor een route naar huis (Prinsessekade 37, Haarlem). Ander thuisadres: typ het in het zoekveld en houd 🏠 ingedrukt.</li>
 <li><b>⬆ GPX openen:</b> laad een route uit een GPX-bestand, bijvoorbeeld van Komoot of Garmin. Je volgt hem met pijlen en aankomsttijd; raak je meer dan 30 m van de route af, dan krijg je een waarschuwing in plaats van een nieuwe route.</li>
+<li><b>⇄ Route omdraaien:</b> tik ⇄ naast de bestemming. Een rondrit fiets je dan andersom; een route heen wordt de route terug naar je beginpunt. Een GPX-route volg je de andere kant op.</li>
 <li><b>Knooppunten typen:</b> typ de nummers achter elkaar, bijvoorbeeld 23 45 12.</li>
-<li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>⟲ Rondrit</b> voegt de terugweg naar je beginpunt toe, <b>✓ Klaar</b> sluit de planner.</li>
+<li><b>🔢 Knooppunten:</b> tik op de kaart de knooppunten aan in de volgorde die je wilt fietsen. Tik je naast een knooppunt, dan wordt het een los tussenpunt. <b>↶ Stap terug</b> haalt het laatste punt weg, <b>⟲ Rondrit</b> voegt de terugweg naar je beginpunt toe, <b>⇄ Om</b> draait de route om, <b>✓ Klaar</b> sluit de planner.</li>
 <li>Onderweg wijzen pijlen naast je snelheid de afslag aan. Rijd je van de route af, dan wordt hij opnieuw berekend.</li>
 <li><b>🔊 Stem</b> spreekt afslagen en knooppunten uit; houd de knop ingedrukt om een andere stem te kiezen.</li>
 </ul>
@@ -764,6 +766,42 @@ function destText(){
           left: min < 60 ? `${min} min` : `${Math.floor(min/60)}:${String(min % 60).padStart(2, '0')} u`};
 }
 function renderDest(){ renderNav(); $('gpxBtn').disabled = !(S.track.some(s => s.length > 1) || (S.dest && S.dest.route)); const t = destText(); $('destInfo').textContent = t ? `nog ${t.km} km · ${t.left} · ~${t.eta}` : 'wacht op gps…'; }
+/* ---------- Route omdraaien ---------- */
+function reverseRoute(){
+  const d = S.dest;
+  if(!d){ msg('Er is geen route om om te draaien.'); return; }
+  if(d.gpx && d.route){                                            // GPX: zelfde lijn, andere kant op
+    const route = d.route.slice().reverse(), cum = [0];
+    for(let i = 1; i < route.length; i++) cum.push(cum[i-1] + dist(route[i-1], route[i]));
+    Object.assign(d, {route, cum, turns: calcTurns(route, cum), lat: route.at(-1)[0], lon: route.at(-1)[1], bi: 0, arrived: false});
+    turnWarned = -1; turnSpoken = {idx:-1, st:0};
+    save(true); showDest(true); msg('GPX-route omgedraaid.'); return;
+  }
+  const start = d.start || (d.route ? d.route[0] : pos);
+  if(!start){ msg('Beginpunt onbekend — wacht op gps.'); return; }
+  const pts = (d.via || []).concat([[d.lat, d.lon]]);
+  const kps = d.kps && d.kps.length === pts.length ? d.kps.slice() : pts.map(() => FREE);
+  if(dist(start, [d.lat, d.lon]) < 150){                           // rondrit: zelfde begin en eind, tussenpunten andersom
+    const via = pts.slice(0, -1).reverse(), kv = kps.slice(0, -1).reverse();
+    Object.assign(d, {via, kps: kv.concat([kps.at(-1)])});
+  } else {                                                         // heen wordt terug: eindpunt wordt het beginpunt
+    const plain = !d.kps;                                          // gewone bestemming: gewoon terug naar het begin
+    if(plain && pos && dist(pos, start) < 150){ msg('Je bent nog bij het beginpunt — omdraaien kan onderweg of op je bestemming.'); return; }
+    const rp = plain ? [] : pts.slice().reverse(), rk = plain ? [] : kps.slice().reverse();
+    Object.assign(d, {via: rp, lat: start[0], lon: start[1]});
+    if(plain) delete d.kps; else d.kps = rk.concat([FREE]);
+    d.start = [pts.at(-1)[0], pts.at(-1)[1]];
+  }
+  while(pos && d.via && d.via.length && dist(pos, d.via[0]) < 60){ d.via.shift(); if(d.kps && d.kps.length > 1) d.kps.shift(); }   // waar je al staat
+  if(d.kps) d.name = kpName(d.kps);
+  else d.name = 'Terug naar beginpunt';
+  Object.assign(d, {route: null, cum: null, bi: 0, arrived: false});
+  save(true); showDest(); planRoute(false);
+  msg('Route omgedraaid — opnieuw berekenen…');
+}
+$('destRev').onclick = reverseRoute;
+$('planRev').onclick = reverseRoute;
+
 $('destClear').onclick = () => { S.dest = null; save(true); showDest(); notify(); };
 
 /* ---------- Rijrichting (kaart draait mee) ---------- */
